@@ -292,7 +292,7 @@ Arya, D., Maeda, H., Ghosh, S. K., Toshniwal, D., & Sekimoto, Y. (2022).
 *RDD2022: A multi-national image dataset for automatic road damage detection.*
 figshare, CC BY 4.0. Downloaded by the code, not redistributed here.
 
-## Maintainer
+## Author
 
 **Adwaid R Krishna** - [@ADWAID-0511](https://github.com/ADWAID-0511)  
 Repository: [https://github.com/ADWAID-0511/RoadGuard-AI](https://github.com/ADWAID-0511/RoadGuard-AI)
