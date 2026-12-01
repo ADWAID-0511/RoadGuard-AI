@@ -26,7 +26,8 @@ logs/
 *.pt
 
 # built by `python -m src.export_web`; published on the gh-pages branch
-web/models/
+web/models/*
+!web/models/yolo11n.onnx
 
 # staging directory for external datasets
 staging/
