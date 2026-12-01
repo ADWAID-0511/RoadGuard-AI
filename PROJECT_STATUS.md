@@ -1,7 +1,7 @@
 # Project Status: RoadGuard AI
 
 **Date:** 2026-11-20  
-**Repository:** [https://github.com/Nirlip78/RoadGuard-AI](https://github.com/Nirlip78/RoadGuard-AI)  
+**Repository:** [https://github.com/ADWAID-0511/RoadGuard-AI](https://github.com/ADWAID-0511/RoadGuard-AI)  
 **Status:** Historical implementation notes; see the final integration update at the end of this document and the README for current setup and limitations.
 
 ---

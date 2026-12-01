@@ -1,12 +1,12 @@
 # RoadGuard AI — Road Hazard Detection and Complaint Tracking
 
-[![tests](https://github.com/Nirlip78/RoadGuard-AI/actions/workflows/tests.yml/badge.svg)](https://github.com/Nirlip78/RoadGuard-AI/actions/workflows/tests.yml)
+[![tests](https://github.com/ADWAID-0511/RoadGuard-AI/actions/workflows/tests.yml/badge.svg)](https://github.com/ADWAID-0511/RoadGuard-AI/actions/workflows/tests.yml)
 
 Finds **potholes and road cracks** in road images and dashcam / helmet-cam
 video, using a YOLO11 detector fine-tuned on **7,706 real Indian road images**
 (RDD2022, India subset) alongside an optional citizen-tuned pothole candidate model.
 
-**Repository: [https://github.com/Nirlip78/RoadGuard-AI](https://github.com/Nirlip78/RoadGuard-AI)** — runs in your
+**Repository: [https://github.com/ADWAID-0511/RoadGuard-AI](https://github.com/ADWAID-0511/RoadGuard-AI)** — runs in your
 browser (ONNX Runtime Web + WebAssembly, about 10.6 MB). Flip through the
 sample roads, paste a photo (Ctrl+V), drag and drop a photo or video, or open
 it on a phone and point the camera at a road. **Save** downloads the marked-up photo with a branded
@@ -292,7 +292,7 @@ Arya, D., Maeda, H., Ghosh, S. K., Toshniwal, D., & Sekimoto, Y. (2022).
 *RDD2022: A multi-national image dataset for automatic road damage detection.*
 figshare, CC BY 4.0. Downloaded by the code, not redistributed here.
 
-## Author
+## Maintainer
 
-**Nirlipta Bal** - [@Nirlip78](https://github.com/Nirlip78)  
-Repository: [https://github.com/Nirlip78/RoadGuard-AI](https://github.com/Nirlip78/RoadGuard-AI)
+**Adwaid R Krishna** - [@ADWAID-0511](https://github.com/ADWAID-0511)  
+Repository: [https://github.com/ADWAID-0511/RoadGuard-AI](https://github.com/ADWAID-0511/RoadGuard-AI)
