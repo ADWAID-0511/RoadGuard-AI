@@ -1,0 +1,3344 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Road Hazard Detection</title>
+<meta name="description" content="Pothole and road-crack detection on Indian roads. Paste, drop or upload a photo or video and save the marked-up result.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M12 1.5 22.5 12 12 22.5 1.5 12Z' fill='%23facc15' stroke='%23111' stroke-width='1.5'/><path d='M12 7v6M12 16.5v.5' stroke='%23111' stroke-width='2.2' stroke-linecap='round'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<style>
+  :root {
+    --asphalt: #141619; --panel: #1b1e23; --panel-2: #22262c; --edge: #2c3139; --text: #eceef1; --muted: #a2a9b4;
+    --sign: #facc15; --on-sign: #111111; --lane: rgba(255, 255, 255, .5);
+    --c0: #38bdf8; --c1: #c084fc; --c2: #4ade80; --c3: #f87171;
+    --display: "Barlow Condensed", "Arial Narrow", sans-serif; --body: "Barlow", system-ui, sans-serif;
+    --viewer-h: clamp(320px, calc(100vh - 150px), 820px);
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: dark; }
+  body { margin: 0; color: var(--text); font: 15px/1.5 var(--body); min-height: 100vh; background-color: var(--asphalt);
+    background-image: radial-gradient(rgba(255,255,255,.035) 1px, transparent 1.2px), radial-gradient(rgba(0,0,0,.35) 1px, transparent 1.2px);
+    background-size: 7px 7px, 11px 11px; background-position: 0 0, 3px 5px; }
+  .caution { height: 8px; background: repeating-linear-gradient(-45deg, var(--sign) 0 14px, #111 14px 28px); }
+  main { max-width: 1400px; margin: 0 auto; padding: 12px 16px 28px; }
+  svg.i { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  /* header + toolbar in one compact row */
+  .top { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin-bottom: 10px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .diamond { width: 34px; height: 34px; flex: none; }
+  h1 { font: 800 1.55rem/1 var(--display); text-transform: uppercase; letter-spacing: .02em; margin: 0; white-space: nowrap; }
+  h1 span { color: var(--sign); }
+  .tag { font: 600 .74rem var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .spacer { flex: 1; }
+  .tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  button, label.btn { position: relative; font: 700 .95rem var(--display); letter-spacing: .06em; text-transform: uppercase; cursor: pointer;
+    color: var(--text); background: var(--panel-2); border: 2px solid var(--edge); border-radius: 6px; padding: 6px 12px; min-height: 40px;
+    display: inline-flex; align-items: center; gap: 7px; transition: border-color .15s, background .15s, color .15s; }
+  button:hover, label.btn:hover { border-color: var(--sign); }
+  button.on { background: var(--sign); color: var(--on-sign); border-color: var(--sign); }
+  button.save { border-color: var(--sign); color: var(--sign); }
+  button.save:hover:not(:disabled) { background: var(--sign); color: var(--on-sign); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button:focus-visible, label.btn:focus-within, input:focus-visible { outline: 3px solid var(--sign); outline-offset: 2px; }
+  label.btn input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .hint { font-size: .82rem; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  kbd { font: 600 .75rem var(--body); border: 1px solid var(--edge); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: var(--text); }
+
+  /* workbench: viewer left, sidebar right, both one screen tall */
+  .bench { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; }
+  .viewer { position: relative; height: var(--viewer-h); background: #000; border: 2px solid var(--edge); border-radius: 8px;
+    display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .viewer canvas { max-width: 100%; max-height: 100%; width: auto; height: auto; display: block; }
+  .nav { position: absolute; top: 50%; transform: translateY(-50%); width: 42px; height: 58px; padding: 0; justify-content: center;
+    background: rgba(17, 17, 17, .6); border-color: transparent; }
+  .nav:hover { background: var(--sign); color: var(--on-sign); }
+  .nav.prev { left: 8px; } .nav.next { right: 8px; }
+  .chip { position: absolute; left: 10px; bottom: 10px; font: 600 .82rem var(--body); background: rgba(17, 17, 17, .72);
+    padding: 3px 9px; border-radius: 5px; color: var(--muted); pointer-events: none; }
+  .chip b { color: var(--sign); font-weight: 600; }
+  .empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--muted); padding: 20px; }
+
+  .side { height: var(--viewer-h); display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; }
+  .card { background: var(--panel); border: 2px solid var(--edge); border-radius: 8px; padding: 10px; }
+  .plate { display: inline-flex; align-items: center; gap: 6px; font: 700 .76rem var(--display); letter-spacing: .12em; text-transform: uppercase;
+    background: var(--sign); color: var(--on-sign); padding: 2px 8px; border-radius: 4px; margin-bottom: 8px; }
+  .legend { display: grid; gap: 4px; }
+  .legend div { display: grid; grid-template-columns: 12px 1fr auto; align-items: center; gap: 8px; padding: 4px 8px;
+    background: var(--panel-2); border-radius: 5px; font: 600 .95rem var(--display); letter-spacing: .03em; text-transform: uppercase; }
+  .sw { width: 12px; height: 12px; border-radius: 3px; }
+  .count { font: 800 1.15rem var(--display); }
+  .ctl { display: flex; align-items: center; gap: 8px; margin-top: 8px; font: 700 .82rem var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  input[type=range] { flex: 1; accent-color: var(--sign); min-width: 0; }
+  #confV { color: var(--sign); font-size: 1rem; min-width: 34px; text-align: right; }
+  .model-select { min-width: 0; flex: 1; color: var(--text); background: var(--panel-2); border: 1px solid var(--edge); border-radius: 4px; padding: 5px 7px; font: 600 .82rem var(--body); }
+  .samples { flex: 1 0 210px; min-height: 210px; display: flex; flex-direction: column; }
+  .none { margin: 8px 0 0; padding: 6px 8px; border-left: 3px solid var(--sign); background: var(--panel-2); border-radius: 4px; color: var(--muted); font-size: .85rem; line-height: 1.45; }
+  .sharebox { margin-top: 8px; padding-top: 8px; border-top: 2px dashed var(--edge); }
+  .capprev { margin: 0 0 8px; white-space: pre-line; font-size: .85rem; line-height: 1.45; color: var(--text); background: var(--panel-2); border-radius: 5px; padding: 6px 8px;
+    max-height: 4.5em; overflow-y: auto; overflow-wrap: anywhere; }
+  .shareacts { display: flex; gap: 6px; }
+  .shareacts button { flex: 1 1 0; min-width: 0; padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+  .note3 { display: block; margin-top: 4px; min-height: 1.2em; font-size: .78rem; color: var(--sign); }
+  .thumbs { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; align-content: start; padding-right: 2px; }
+  .thumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; cursor: pointer; border: 3px solid transparent; }
+  .thumbs img:hover { border-color: var(--edge); }
+  .thumbs img.sel { border-color: var(--sign); }
+  /* the "+" box: drop here, click to browse, or Paste */
+  .addbox { position: relative; display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 10px; margin-bottom: 10px;
+    min-height: 62px; padding: 8px 10px; border: 2px dashed #4a505a; border-radius: 8px; background: rgba(250, 204, 21, .03);
+    cursor: pointer; transition: border-color .15s, background .15s; }
+  .addbox:hover, .addbox:focus-visible, .addbox.over { border-color: var(--sign); background: rgba(250, 204, 21, .09); outline: none; }
+  .addbox .plus { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--sign); color: var(--on-sign); }
+  .addbox .plus svg.i { width: 22px; height: 22px; stroke-width: 3; }
+  .addbox b { display: block; font: 800 1.05rem/1.15 var(--display); text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
+  .addbox small { color: var(--muted); font-size: .78rem; white-space: nowrap; }
+  .addbox .paste { min-height: 34px; padding: 3px 9px; font-size: .82rem; gap: 5px; }
+  #status { color: var(--muted); font-size: .8rem; display: flex; gap: 6px; align-items: center; }
+  .live-panel { margin-top: 8px; padding: 8px; border: 1px solid var(--edge); border-radius: 6px; background: var(--panel-2); }
+  .live-head, .live-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  #liveState { color: var(--muted); font-size: .78rem; }
+  #liveState[data-state="live"] { color: #4ade80; }
+  #liveState[data-state="working"] { color: var(--sign); }
+  #liveState[data-state="error"] { color: #f87171; }
+  #liveState[data-state="complete"] { color: #4ade80; }
+  #liveHazardCount { font: 800 .9rem var(--display); color: var(--text); white-space: nowrap; }
+  #liveClasses { min-height: 1.2em; margin: 5px 0; color: var(--muted); font-size: .78rem; line-height: 1.35; }
+  #livePerf { color: var(--text); font: 600 .75rem var(--display); letter-spacing: .02em; }
+  #soundToggle { min-height: 30px; padding: 3px 8px; font-size: .74rem; }
+
+  /* report dialog */
+  dialog.report { width: min(980px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 0; border: 2px solid var(--edge);
+    border-radius: 10px; background: var(--panel); color: var(--text); }
+  dialog.report::backdrop { background: rgba(8, 9, 11, .78); }
+  .dlg { padding: 14px; }
+  .dlghead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .dlghead .plate { margin: 0; }
+  .dlggrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 14px; }
+  .dlggrid .preview { background: #000; border: 2px solid var(--edge); border-radius: 6px; display: grid; place-items: center; min-height: 200px; }
+  .dlggrid .preview img { max-width: 100%; max-height: 62vh; display: block; }
+  .fl { display: flex; justify-content: space-between; gap: 8px; font: 700 .8rem var(--display); letter-spacing: .1em; text-transform: uppercase;
+    color: var(--muted); margin: 10px 0 4px; }
+  .fl:first-child { margin-top: 0; }
+  .fl .src { color: var(--sign); letter-spacing: .04em; }
+  .dlg input[type=text], .dlg textarea { width: 100%; font: 15px/1.5 var(--body); color: var(--text); background: var(--panel-2);
+    border: 2px solid var(--edge); border-radius: 6px; padding: 8px 10px; }
+  .dlg textarea { resize: vertical; min-height: 150px; }
+  .dlg input:focus-visible, .dlg textarea:focus-visible { outline: 3px solid var(--sign); outline-offset: 1px; }
+  .locrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+  .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  button.primary { background: var(--sign); color: var(--on-sign); border-color: var(--sign); }
+  .note2 { color: var(--muted); font-size: .8rem; margin: 6px 0 0; }
+  .x { min-height: 36px; padding: 2px 10px; font-size: 1.2rem; }
+  @media (max-width: 760px) { .dlggrid { grid-template-columns: minmax(0, 1fr); } .dlggrid .preview img { max-height: 36vh; } #admKpis { grid-template-columns: repeat(2,minmax(0,1fr)) !important; } #admMainGrid { grid-template-columns: minmax(0,1fr) !important; } #admHeatmapMap { height: 240px !important; } #citizenDetailGrid { grid-template-columns: minmax(0,1fr); } #citizenDetailGrid > div:last-child { max-width: 320px; } }
+
+  /* drop overlay */
+  .drop { position: fixed; inset: 0; z-index: 20; background: rgba(20, 22, 25, .86); display: none; place-items: center; }
+  .drop.show { display: grid; }
+  .drop div { border: 4px dashed var(--sign); border-radius: 14px; padding: 36px 48px; text-align: center; font: 800 2rem var(--display);
+    text-transform: uppercase; letter-spacing: .04em; }
+  .drop small { display: block; font: 500 1rem var(--body); text-transform: none; letter-spacing: 0; color: var(--muted); margin-top: 6px; }
+
+  .about { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) 2fr; gap: 8px; margin-top: 12px; align-items: stretch; }
+  .stat { background: var(--panel); border: 2px solid var(--edge); border-left: 5px solid var(--sign); border-radius: 6px; padding: 6px 10px; }
+  .stat b { display: block; font: 800 1.3rem/1.1 var(--display); }
+  .stat span { color: var(--muted); font-size: .78rem; }
+  .credit { color: var(--muted); font-size: .8rem; line-height: 1.5; align-self: center; }
+  a { color: var(--sign); }
+  .hidden { display: none !important; }
+  video { display: none; }
+
+  @media (max-width: 860px) {
+    :root { --viewer-h: min(62vh, 520px); }
+    .bench { grid-template-columns: minmax(0, 1fr); }
+    .side { height: auto; }
+    .legend { grid-template-columns: 1fr 1fr; }
+    .thumbs { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; padding-bottom: 4px; }
+    .thumbs img { width: 76px; flex: none; scroll-snap-align: start; }
+    .about { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .credit { grid-column: 1 / -1; }
+    .hint.desk { display: none; }
+    .samples { order: -1; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+  /* ── RoadGuard AI Auth & Complaints UI ── */
+  .auth-bar { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .admin-login-trigger { border-color: var(--sign); color: var(--sign); }
+  .admin-login-trigger:hover { background: var(--sign); color: var(--on-sign); }
+  .user-profile { display: flex; align-items: center; gap: 6px; }
+  .user-badge { font: 700 .9rem var(--display); letter-spacing: .04em; text-transform: uppercase; color: var(--sign);
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; background: var(--panel-2); border-radius: 6px; border: 2px solid var(--edge); }
+  .btn-logout { min-width: 36px; padding: 6px 8px; justify-content: center; }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 4px; font: 700 .75rem var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .badge-SUBMITTED { background: #38bdf8; color: #082f49; }
+  .badge-ACKNOWLEDGED { background: #facc15; color: #422006; }
+  .badge-IN_PROGRESS { background: #fb923c; color: #431407; }
+  .badge-RESOLVED { background: #4ade80; color: #052e16; }
+  .badge-REJECTED { background: #f87171; color: #450a0a; }
+
+  .badge-low { background: #38bdf8; color: #082f49; }
+  .badge-medium { background: #facc15; color: #422006; }
+  .badge-high { background: #f87171; color: #450a0a; }
+
+  .tab-row { display: flex; gap: 6px; margin-bottom: 14px; border-bottom: 2px solid var(--edge); padding-bottom: 8px; }
+  .tab-btn { background: transparent; border: none; font: 700 1rem var(--display); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); cursor: pointer; padding: 6px 12px; border-radius: 4px; }
+  .tab-btn.active { background: var(--sign); color: var(--on-sign); }
+  .form-group { margin-bottom: 12px; }
+  .form-group label { display: block; font: 700 .8rem var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  .form-group input, .form-group textarea { width: 100%; font: 15px/1.5 var(--body); color: var(--text); background: var(--panel-2); border: 2px solid var(--edge); border-radius: 6px; padding: 8px 10px; box-sizing: border-box; }
+  .form-group input:focus, .form-group textarea:focus { outline: 3px solid var(--sign); outline-offset: 1px; }
+
+  .err-msg { color: #f87171; font-size: .84rem; margin-top: 6px; display: none; background: rgba(248,113,113,.1); border-left: 3px solid #f87171; padding: 6px 10px; border-radius: 4px; }
+  .err-msg.show { display: block; }
+  .succ-msg { color: #4ade80; font-size: .84rem; margin-top: 6px; display: none; background: rgba(74,222,128,.1); border-left: 3px solid #4ade80; padding: 6px 10px; border-radius: 4px; }
+  .succ-msg.show { display: block; }
+
+  .complaint-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  .complaint-table th, .complaint-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--edge); font-size: .88rem; }
+  .complaint-table th { font: 700 .8rem var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .complaint-table tr.row-item { cursor: pointer; transition: background .12s; }
+  .complaint-table tr.row-item:hover td { background: var(--panel-2); }
+  .tracking-timeline { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; }
+  .tracking-timeline li { min-width: 0; padding: 6px; border-top: 2px solid var(--edge); color: var(--muted); font-size: .72rem; line-height: 1.25; }
+  .tracking-timeline li.current { border-color: var(--sign); color: var(--text); background: rgba(250,204,21,.06); border-radius: 4px; }
+  .tracking-timeline .step-name { display: block; font-weight: 700; }
+  .tracking-timeline .step-state { display: block; margin-top: 3px; font-size: .67rem; }
+  #citizenDetailGrid { grid-template-columns: minmax(0,1fr) 220px; }
+
+  /* Leaflet styling in dark theme */
+  .leaflet-container { font-family: var(--body) !important; background: #1a1d21 !important; }
+  .leaflet-popup-content-wrapper { background: #fff !important; color: #111 !important; border-radius: 6px !important; box-shadow: 0 4px 14px rgba(0,0,0,.45) !important; }
+  .leaflet-popup-tip { background: #fff !important; }
+  .leaflet-control-zoom a { background: var(--panel-2) !important; color: var(--text) !important; border-color: var(--edge) !important; }
+  .leaflet-control-attribution { font-size: 10px !important; background: rgba(0,0,0,.7) !important; color: var(--muted) !important; }
+  .leaflet-control-attribution a { color: var(--sign) !important; }
+</style>
+</head>
+<body>
+<div class="caution" aria-hidden="true"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-img" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
+</svg>
+
+<div class="drop" id="drop" aria-hidden="true"><div>Drop it<small>A road photo or video. It stays on this device.</small></div></div>
+
+<main>
+  <div class="top">
+    <div class="brand">
+      <svg class="diamond" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.2 22.8 12 12 22.8 1.2 12Z" fill="#facc15" stroke="#111" stroke-width="1.2"/>
+        <path d="M12 7v6M12 16.4v.4" stroke="#111" stroke-width="2.2" stroke-linecap="round"/></svg>
+      <div><h1>Road <span>Hazard</span> Detection</h1><div class="tag">Potholes · cracks · Indian roads</div></div>
+    </div>
+    <div class="spacer"></div>
+    <div class="tools">
+      <button id="tSample" class="on"><svg class="i"><use href="#i-img"/></svg>Samples</button>
+      <label class="btn"><svg class="i"><use href="#i-up"/></svg>Upload<input type="file" id="fAny" accept="image/*,video/*" aria-label="Upload a road photo or video"></label>
+      <button id="tCam"><svg class="i"><use href="#i-cam"/></svg>Camera</button>
+      <button id="save" class="save" disabled><svg class="i"><use href="#i-save"/></svg>Save</button>
+      <button id="report" class="save" disabled><svg class="i"><use href="#i-share"/></svg>Report</button>
+      <button id="btnSubmitComplaint" class="save" disabled style="border-color:#fb923c;color:#fb923c" title="File civic hazard complaint"><svg class="i"><use href="#i-alert"/></svg>File Complaint</button>
+      <span class="hint desk"><svg class="i"><use href="#i-clip"/></svg>or <kbd>Ctrl</kbd>+<kbd>V</kbd> / drop anywhere · <kbd>←</kbd><kbd>→</kbd> samples</span>
+    </div>
+    <div class="auth-bar" id="authBar">
+      <button id="btnAdminLogin" type="button" class="admin-login-trigger" title="Sign in with an authorized municipal admin account"><svg class="i"><use href="#i-chart"/></svg>Admin Login</button>
+      <button id="btnAuth" type="button" class="btn-auth"><svg class="i"><use href="#i-user"/></svg>Sign In</button>
+      <div id="userProfile" class="user-profile hidden">
+        <span class="user-badge" id="userNameBadge"><svg class="i"><use href="#i-user"/></svg><span id="userNameText">Citizen</span></span>
+        <button id="btnMyComplaints" type="button" title="View my submitted complaints"><svg class="i"><use href="#i-list"/></svg>My Complaints</button>
+        <button id="btnAdminDash" type="button" class="hidden" style="background:var(--sign);color:var(--on-sign);border-color:var(--sign);font-weight:800" title="Municipal Civic Dashboard"><svg class="i"><use href="#i-chart"/></svg>Admin Dashboard</button>
+        <button id="btnLogout" type="button" class="btn-logout" title="Sign out"><svg class="i"><use href="#i-logout"/></svg></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bench">
+    <div class="viewer" id="viewer">
+      <canvas id="cv" width="640" height="640" aria-label="Detection result"></canvas>
+      <div class="empty" id="empty">Loading the model…</div>
+      <button class="nav prev" id="prev" aria-label="Previous sample"><svg class="i"><use href="#i-left"/></svg></button>
+      <button class="nav next" id="next" aria-label="Next sample"><svg class="i"><use href="#i-right"/></svg></button>
+      <span class="chip" id="timing"></span>
+    </div>
+
+    <aside class="side">
+      <div class="card">
+        <span class="plate">Detected</span>
+        <div class="legend" id="legend"></div>
+        <div class="live-panel">
+          <div class="live-head">
+            <span id="liveState" data-state="ready" aria-live="polite">Ready · choose camera or video</span>
+            <strong id="liveHazardCount">0 hazards</strong>
+          </div>
+          <div id="liveClasses">No hazards detected this frame.</div>
+          <div class="live-controls">
+            <span id="livePerf" title="FPS is measured from recent completed live frames; inference latency is wall time inside ONNX session.run().">FPS — · ONNX — ms</span>
+            <button id="soundToggle" type="button" aria-pressed="false">Sound alerts: muted</button>
+          </div>
+        </div>
+        <div class="ctl">Confidence <input type="range" id="conf" min="0.05" max="0.9" step="0.05" value="0.25" aria-label="Confidence threshold"><span id="confV">0.25</span></div>
+        <div class="ctl"><label for="modelChoice">Model</label><select id="modelChoice" class="model-select" aria-label="Detection model" disabled>
+          <option value="production" selected>Production YOLO11n (default)</option>
+          <option value="candidate">Citizen-tuned YOLO11n (experimental)</option>
+        </select></div>
+        <p class="none hidden" id="none">No hazards found. Rough village and rural roads are a known weak spot: the model learned from Indian road photos, mostly paved city roads.</p>
+        <div class="sharebox hidden" id="sharebox">
+          <span class="plate"><svg class="i"><use href="#i-share"/></svg>Report it</span>
+          <p class="capprev" id="capPrev"></p>
+          <div class="shareacts">
+            <button type="button" id="copyCap2" class="primary"><svg class="i"><use href="#i-copy"/></svg>Copy caption</button>
+            <button type="button" id="btnSideComplaint" class="primary" style="background:#fb923c;border-color:#fb923c;color:#fff"><svg class="i"><use href="#i-alert"/></svg>File Complaint</button>
+            <button type="button" id="openRep"><svg class="i"><use href="#i-pin"/></svg>Place + tags</button>
+          </div>
+          <span class="note3" id="copyMsg" aria-live="polite"></span>
+        </div>
+      </div>
+      <div class="card samples">
+        <div class="addbox" id="addbox" role="button" tabindex="0" aria-label="Add a photo or video: drop it here, click to browse, or paste">
+          <span class="plus" aria-hidden="true"><svg class="i"><use href="#i-plus"/></svg></span>
+          <span><b>Drop or paste</b><small>photo or video · or click</small></span>
+          <button class="paste" id="pasteBtn" type="button"><svg class="i"><use href="#i-clip"/></svg>Paste</button>
+        </div>
+        <span class="plate">Sample roads</span>
+        <div id="thumbs" class="thumbs"></div>
+        <div id="status" style="margin-top:8px"><svg class="i"><use href="#i-cpu"/></svg><span>Loading model (10 MB, once)…</span></div>
+      </div>
+    </aside>
+  </div>
+  <video id="vid" playsinline muted></video>
+
+  <div class="about">
+    <div class="stat"><b>0.386</b><span>mAP@0.5, held-out test split</span></div>
+    <div class="stat"><b>0.43</b><span>pothole AP@0.5</span></div>
+    <div class="stat"><b>+44%</b><span>from one training fix</span></div>
+    <div class="stat"><b>10.6 MB</b><span>model, runs in browser</span></div>
+    <div class="credit">Samples are held-out test images from <a href="https://doi.org/10.6084/m9.figshare.21431547">RDD2022</a>
+      (Arya et al., CC BY 4.0), India subset. Photos and frames never leave your device.
+      Code and results: <a href="https://github.com/Nirlip78/RoadGuard-AI">github.com/Nirlip78/RoadGuard-AI</a> · by Nirlipta Bal</div>
+  </div>
+</main>
+
+<dialog class="report" id="dlg" aria-labelledby="dlgTitle">
+  <form method="dialog" class="dlg">
+    <div class="dlghead"><span class="plate" id="dlgTitle"><svg class="i"><use href="#i-share"/></svg>Report this hazard</span>
+      <button value="close" class="x" aria-label="Close">×</button></div>
+    <div class="dlggrid">
+      <div class="preview"><img id="rpImg" alt="The photo that will be shared"></div>
+      <div>
+        <label class="fl" for="loc">Location <span class="src" id="locSrc"></span></label>
+        <div class="locrow"><input type="text" id="loc" placeholder="Road, area, city" autocomplete="off">
+          <button type="button" id="gps"><svg class="i"><use href="#i-pin"/></svg>My location</button></div>
+        <label class="fl" for="tags">Tag the authorities <span class="src" id="tagSrc"></span></label>
+        <input type="text" id="tags" placeholder="@civicbody @trafficpolice" autocomplete="off">
+        <p class="note2" id="tagNote"></p>
+        <label class="fl" for="cap">Caption <span class="src" id="cnt"></span></label>
+        <textarea id="cap"></textarea>
+        <div class="acts">
+          <button type="button" id="btnDlgComplaint" class="primary" style="background:#fb923c;border-color:#fb923c;color:#fff"><svg class="i"><use href="#i-alert"/></svg>File Civic Complaint</button>
+          <button type="button" id="share" class="primary"><svg class="i"><use href="#i-share"/></svg>Share photo + caption</button>
+          <button type="button" id="copyCap"><svg class="i"><use href="#i-copy"/></svg>Copy caption</button>
+          <button type="button" id="dlBtn"><svg class="i"><use href="#i-save"/></svg>Save photo</button>
+          <button type="button" id="openX">Post on X</button>
+        </div>
+        <p class="note2" id="shareMsg"></p>
+        <p class="note2">Check the tags before posting, and skip photos where faces or number plates can be read.
+          Looking up a place name sends the coordinates to OpenStreetMap.</p>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<!-- ── RoadGuard AI Dialog: Authentication (Login / Register) ── -->
+<dialog class="report" id="dlgAuth" aria-labelledby="authTitle">
+  <form method="dialog" class="dlg" style="max-width:440px;margin:0 auto">
+    <div class="dlghead">
+      <span class="plate" id="authTitle"><svg class="i"><use href="#i-user"/></svg>Citizen Access</span>
+      <button value="close" class="x" aria-label="Close" type="button" onclick="$('dlgAuth').close()">×</button>
+    </div>
+    <div class="tab-row">
+      <button type="button" class="tab-btn active" id="tabLogin">Sign In</button>
+      <button type="button" class="tab-btn" id="tabRegister">New Citizen Register</button>
+    </div>
+    <div id="authNote" class="note2" style="margin-bottom:12px;color:var(--sign)"></div>
+
+    <!-- Login form -->
+    <div id="formLogin">
+      <div class="form-group">
+        <label for="loginEmail">Email Address</label>
+        <input type="email" id="loginEmail" placeholder="citizen@example.com" autocomplete="email">
+      </div>
+      <div class="form-group">
+        <label for="loginPass">Password</label>
+        <input type="password" id="loginPass" placeholder="••••••••" autocomplete="current-password">
+      </div>
+      <button type="button" id="btnLoginSubmit" class="primary" style="width:100%;justify-content:center;margin-top:8px">Sign In</button>
+    </div>
+
+    <!-- Register form -->
+    <div id="formRegister" class="hidden">
+      <div class="form-group">
+        <label for="regName">Full Name</label>
+        <input type="text" id="regName" placeholder="Aarav Sharma" autocomplete="name">
+      </div>
+      <div class="form-group">
+        <label for="regEmail">Email Address</label>
+        <input type="email" id="regEmail" placeholder="citizen@example.com" autocomplete="email">
+      </div>
+      <div class="form-group">
+        <label for="regPass">Password (min 8 characters)</label>
+        <input type="password" id="regPass" placeholder="••••••••" autocomplete="new-password">
+      </div>
+      <button type="button" id="btnRegisterSubmit" class="primary" style="width:100%;justify-content:center;margin-top:8px">Create Citizen Account</button>
+    </div>
+
+    <div id="authError" class="err-msg"></div>
+    <div id="authSuccess" class="succ-msg"></div>
+  </form>
+</dialog>
+
+<!-- ── Separate municipal administrator sign-in; no public registration ── -->
+<dialog class="report" id="dlgAdminLogin" aria-labelledby="adminLoginTitle">
+  <div class="dlg" style="max-width:440px;margin:0 auto">
+    <div class="dlghead">
+      <span class="plate" id="adminLoginTitle" style="background:var(--sign);color:var(--on-sign)"><svg class="i"><use href="#i-chart"/></svg>Admin Login</span>
+      <button id="btnAdminLoginClose" type="button" class="x" aria-label="Close">×</button>
+    </div>
+    <p class="note2">For authorized municipal administrators. Admin accounts are provisioned by an operator.</p>
+    <div class="form-group">
+      <label for="adminLoginEmail">Email Address</label>
+      <input type="email" id="adminLoginEmail" placeholder="admin@example.com" autocomplete="username">
+    </div>
+    <div class="form-group">
+      <label for="adminLoginPass">Password</label>
+      <input type="password" id="adminLoginPass" placeholder="••••••••" autocomplete="current-password">
+    </div>
+    <button type="button" id="btnAdminLoginSubmit" class="primary" style="width:100%;justify-content:center;margin-top:8px">Sign In to Admin Dashboard</button>
+    <div id="adminLoginError" class="err-msg" role="alert" aria-live="polite"></div>
+  </div>
+</dialog>
+
+<!-- ── RoadGuard AI Dialog: Complaint Preview & Submission ── -->
+<dialog class="report" id="dlgComplaint" aria-labelledby="compTitle">
+  <form method="dialog" class="dlg">
+    <div class="dlghead">
+      <span class="plate" id="compTitle" style="background:#fb923c;color:#fff"><svg class="i"><use href="#i-alert"/></svg>File Civic Complaint</span>
+      <button value="close" class="x" aria-label="Close" type="button" onclick="$('dlgComplaint').close()">×</button>
+    </div>
+    <div class="dlggrid">
+      <div class="preview">
+        <img id="compImg" alt="Complaint Evidence Photo">
+      </div>
+      <div>
+        <div style="background:var(--panel-2);border:1px solid var(--edge);border-radius:6px;padding:8px 12px;margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span style="font:700 .85rem var(--display);text-transform:uppercase;color:var(--muted)">Detected Hazards</span>
+            <span id="compSeverityBadge" class="badge badge-medium">MEDIUM SEVERITY</span>
+          </div>
+          <div id="compHazardsList" style="font:800 1.15rem var(--display);color:var(--sign);margin-top:4px">
+            Detecting...
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="compAddress">Incident Address / Landmark (Manual or Auto-filled)</label>
+          <input type="text" id="compAddress" placeholder="e.g. Near Signal, FC Road, Pune" required>
+        </div>
+
+        <div class="locrow" style="margin-bottom:10px">
+          <div class="form-group" style="margin-bottom:0">
+            <label for="compGps">GPS Coordinates (Lat, Lon)</label>
+            <input type="text" id="compGps" placeholder="e.g. 18.5204, 73.8567">
+          </div>
+          <button type="button" id="btnCompUseGps" style="margin-top:22px"><svg class="i"><use href="#i-pin"/></svg>Device GPS</button>
+        </div>
+
+        <div class="form-group">
+          <label for="compAuthority">Responsible Civic / Highway Body</label>
+          <input type="text" id="compAuthority" placeholder="e.g. @BBMPCOMM, @PMCPune, @NHAI_Official">
+        </div>
+
+        <div class="form-group">
+          <label for="compDesc">Additional Citizen Remarks (Optional)</label>
+          <textarea id="compDesc" placeholder="Describe the hazard impact (e.g. deep pothole causing two-wheeler slips, waterlogging)..." style="min-height:75px"></textarea>
+        </div>
+
+        <div id="compAuthWarning" class="note2 hidden" style="color:var(--sign);margin-bottom:10px">
+          ⚠️ You are currently not signed in. <a href="#" id="linkCompSignIn" style="color:#fff;text-decoration:underline">Sign In</a> to link this complaint to your citizen account.
+        </div>
+
+        <div class="acts">
+          <button type="button" id="btnSubmitComplaintFinal" class="primary" style="background:#fb923c;border-color:#fb923c;color:#fff">
+            <svg class="i"><use href="#i-alert"/></svg>Confirm & Submit Complaint
+          </button>
+          <button type="button" onclick="$('dlgComplaint').close()">Cancel</button>
+        </div>
+        <div id="compError" class="err-msg"></div>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<!-- ── RoadGuard AI Dialog: Complaint Confirmation ── -->
+<dialog class="report" id="dlgConfirm" aria-labelledby="confirmTitle">
+  <form method="dialog" class="dlg" style="max-width:520px;margin:0 auto;text-align:center">
+    <div style="width:56px;height:56px;border-radius:50%;background:#4ade80;color:#052e16;display:grid;place-items:center;margin:0 auto 12px;font-size:28px">✓</div>
+    <h2 id="confirmTitle" style="font:800 1.6rem var(--display);text-transform:uppercase;margin:0 0 6px">Complaint Registered!</h2>
+    <p style="color:var(--muted);font-size:.9rem;margin:0 0 16px">Your road hazard complaint has been registered with civic authorities.</p>
+    
+    <div style="background:var(--panel-2);border:2px dashed var(--edge);border-radius:8px;padding:14px;margin-bottom:16px;text-align:left">
+      <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+        <span style="color:var(--muted);font-size:.82rem;text-transform:uppercase">Tracking Number</span>
+        <span class="badge badge-SUBMITTED" id="confStatus">SUBMITTED</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <code id="confNumber" style="font:800 1.35rem var(--display);color:var(--sign);letter-spacing:.05em">RG-20261115-XXXXX</code>
+        <button type="button" id="btnCopyConfNumber" style="min-height:30px;padding:2px 8px;font-size:.78rem"><svg class="i"><use href="#i-copy"/></svg>Copy</button>
+      </div>
+      <div id="confAddress" style="color:var(--text);font-size:.85rem;margin-top:8px"></div>
+      <div id="confDate" style="color:var(--muted);font-size:.78rem;margin-top:2px"></div>
+    </div>
+
+    <div style="display:flex;gap:8px;justify-content:center">
+      <button type="button" id="btnViewInMyComplaints" class="primary"><svg class="i"><use href="#i-list"/></svg>View My Complaints</button>
+      <button type="button" onclick="$('dlgConfirm').close()">Done</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ── RoadGuard AI Dialog: My Complaints List & Details ── -->
+<dialog class="report" id="dlgMyComplaints" aria-labelledby="myCompTitle">
+  <form method="dialog" class="dlg" style="max-width:880px;margin:0 auto">
+    <div class="dlghead">
+      <span class="plate" id="myCompTitle"><svg class="i"><use href="#i-list"/></svg>My Civic Complaints</span>
+      <button value="close" class="x" aria-label="Close" type="button" onclick="$('dlgMyComplaints').close()">×</button>
+    </div>
+    
+    <div id="myComplaintsLoading" style="text-align:center;padding:24px;color:var(--muted)">
+      Loading your complaints...
+    </div>
+    
+    <div id="myComplaintsEmpty" class="hidden" style="text-align:center;padding:32px;color:var(--muted)">
+      No complaints filed yet. Detect road hazards and click <b>File Complaint</b>.
+    </div>
+
+    <div id="myComplaintsError" class="hidden" role="alert" style="text-align:center;padding:24px;color:#f87171">
+      Could not load your complaints. <button type="button" id="btnMyComplaintsRetry">Retry</button>
+    </div>
+
+    <div id="myComplaintsList" class="hidden" style="max-height:50vh;overflow-y:auto">
+      <table class="complaint-table">
+        <thead>
+          <tr>
+            <th>Complaint #</th>
+            <th>Date</th>
+            <th>Location</th>
+            <th>Hazards</th>
+            <th>Severity</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="complaintsTableBody"></tbody>
+      </table>
+    </div>
+
+    <!-- Detail Drawer when a complaint is clicked -->
+    <div id="complaintDetailCard" class="hidden" style="margin-top:16px;background:var(--panel-2);border:2px solid var(--edge);border-radius:8px;padding:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <h3 id="detNumber" style="font:800 1.25rem var(--display);margin:0;color:var(--sign)">RG-...</h3>
+        <span id="detStatusBadge" class="badge">SUBMITTED</span>
+      </div>
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:14px">
+        <div>
+          <p style="margin:4px 0;font-size:.88rem"><b>Location:</b> <span id="detAddress"></span></p>
+          <p style="margin:4px 0;font-size:.88rem"><b>Coordinates:</b> <span id="detCoords"></span></p>
+          <p style="margin:4px 0;font-size:.88rem"><b>Authority:</b> <span id="detAuthority"></span></p>
+          <div id="detPortalBox" style="margin:4px 0 8px;padding:6px 8px;background:var(--panel);border-radius:4px;font-size:.82rem"></div>
+          <p style="margin:4px 0;font-size:.88rem"><b>Filed On:</b> <span id="detDate"></span></p>
+          <p style="margin:4px 0;font-size:.88rem"><b>Latest Update:</b> <span id="detLatestUpdate"></span></p>
+          <section aria-labelledby="citizenProgressTitle" style="margin:10px 0;padding:9px;background:var(--panel);border:1px solid var(--edge);border-radius:6px">
+            <h4 id="citizenProgressTitle" style="margin:0 0 7px;color:var(--sign);font:700 .82rem var(--display);text-transform:uppercase">Complaint Progress</h4>
+            <ol id="citizenProgressTimeline" class="tracking-timeline" aria-label="Complaint lifecycle"></ol>
+            <p style="margin:6px 0 0;color:var(--muted);font-size:.72rem">Only the current status and submitted date are recorded here; earlier status change dates are unavailable.</p>
+          </section>
+          <p style="margin:4px 0;font-size:.88rem"><b>Description:</b> <span id="detDesc"></span></p>
+          <div id="detAdminNotesBox" class="hidden" style="margin-top:8px;padding:8px;background:rgba(250,204,21,.08);border-left:3px solid var(--sign);border-radius:4px">
+            <b style="font-size:.82rem;text-transform:uppercase;color:var(--sign)">Municipal Update:</b>
+            <p id="detAdminNotes" style="margin:4px 0 0;font-size:.85rem;color:var(--text)"></p>
+          </div>
+          <!-- Citizen Mini Map -->
+          <div id="citizenMapContainer" class="hidden" style="margin-top:10px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+              <span style="font-size:.76rem;font-weight:700;color:var(--sign);text-transform:uppercase">Hazard Incident Map</span>
+              <span id="citizenMapCoords" style="font-size:.72rem;color:var(--muted)"></span>
+            </div>
+            <div id="citizenMiniMap" style="height:140px;width:100%;border-radius:6px;border:1px solid var(--edge);background:var(--panel)"></div>
+          </div>
+          <div id="citizenNoGpsMsg" class="hidden" style="margin-top:8px;padding:6px 10px;background:rgba(255,255,255,.04);border-radius:4px;font-size:.8rem;color:var(--muted)">
+            <b>Coordinates:</b> Location unavailable
+          </div>
+          <section id="nearbyComplaintsSection" style="margin-top:10px;padding:8px;background:var(--panel);border:1px solid var(--edge);border-radius:6px" aria-labelledby="nearbyComplaintsTitle">
+            <h4 id="nearbyComplaintsTitle" style="margin:0 0 4px;color:var(--sign);font:700 .82rem var(--display);text-transform:uppercase">Similar Nearby Reports</h4>
+            <div id="nearbyComplaintsLoading" class="hidden" style="font-size:.78rem;color:var(--muted)">Checking nearby reports…</div>
+            <div id="nearbyComplaintsError" class="hidden" role="alert" style="font-size:.78rem;color:#f87171">Nearby reports could not be loaded. <button type="button" id="btnNearbyComplaintsRetry">Retry</button></div>
+            <div id="nearbyComplaintsSummary" class="hidden" style="font-size:.76rem;color:var(--muted)"></div>
+            <div id="nearbyComplaintsEmpty" class="hidden" style="font-size:.78rem;color:var(--muted)">No similar reports found within 500 m.</div>
+            <div id="nearbyComplaintsNoGps" class="hidden" style="font-size:.78rem;color:var(--muted)">Nearby matching is unavailable because this complaint has no valid GPS coordinates.</div>
+          </section>
+        </div>
+        <div style="text-align:center">
+          <img id="detPhoto" style="max-width:100%;max-height:160px;border-radius:4px;border:1px solid var(--edge);object-fit:cover" alt="Evidence">
+          <a id="detPhotoLink" href="#" target="_blank" style="display:block;margin-top:4px;font-size:.78rem">Open full photo</a>
+          <button type="button" id="btnCitizenDownloadPdf" style="margin-top:10px;width:100%;font-size:.78rem;min-height:32px;padding:4px 8px;border-color:var(--sign);color:var(--sign);justify-content:center">
+            <svg class="i"><use href="#i-save"/></svg>Download PDF Report
+          </button>
+          <div id="citizenAdditionalEvidence" class="hidden" style="margin-top:12px;padding:9px;text-align:left;background:var(--panel);border:1px solid var(--edge);border-radius:6px">
+            <b style="font-size:.78rem;color:var(--sign);text-transform:uppercase">Additional Evidence</b>
+            <div id="additionalEvidenceLoading" class="hidden" style="font-size:.75rem;color:var(--muted);margin:4px 0">Loading evidence…</div>
+            <div id="additionalEvidenceList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px;margin:6px 0"></div>
+            <div id="additionalEvidenceEmpty" style="font-size:.75rem;color:var(--muted);margin:4px 0">No additional photos submitted.</div>
+            <button type="button" id="btnAdditionalEvidenceRetry" class="hidden" style="font-size:.72rem;min-height:28px;padding:3px 7px">Retry loading evidence</button>
+            <label for="additionalEvidenceFile" style="display:block;font-size:.74rem;margin-top:8px">Add photo evidence (JPEG, PNG, or WebP)</label>
+            <input id="additionalEvidenceFile" type="file" accept="image/jpeg,image/png,image/webp" style="max-width:100%;font-size:.74rem;margin:5px 0">
+            <button type="button" id="btnAddComplaintEvidence" style="width:100%;justify-content:center;font-size:.78rem;min-height:32px;padding:4px 8px">Upload Evidence</button>
+            <div id="additionalEvidenceStatus" role="status" style="font-size:.74rem;margin-top:5px"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<!-- ── RoadGuard AI Dialog: Municipal Admin Dashboard ── -->
+<dialog class="report" id="dlgAdmin" aria-labelledby="adminTitle" style="max-width:1120px;width:calc(100vw - 32px)">
+  <form method="dialog" class="dlg">
+    <div class="dlghead">
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="plate" id="adminTitle" style="background:var(--sign);color:var(--on-sign);margin:0"><svg class="i"><use href="#i-chart"/></svg>Municipal Admin Dashboard</span>
+        <span class="tag" style="background:rgba(250,204,21,.12);padding:3px 8px;border-radius:4px;color:var(--sign);font-size:.75rem">Civic Road Authority</span>
+      </div>
+      <button value="close" class="x" aria-label="Close" type="button" onclick="$('dlgAdmin').close()">×</button>
+    </div>
+
+    <!-- ── Dashboard Overview KPI Cards ── -->
+    <div id="admKpis" style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-bottom:12px">
+      <div class="stat" style="border-left-color:var(--sign)">
+        <b id="kpiTotal">0</b><span>Total Filed</span>
+      </div>
+      <div class="stat" style="border-left-color:#38bdf8">
+        <b id="kpiSubmitted" style="color:#38bdf8">0</b><span>Submitted</span>
+      </div>
+      <div class="stat" style="border-left-color:#facc15">
+        <b id="kpiAcknowledged" style="color:#facc15">0</b><span>Acknowledged</span>
+      </div>
+      <div class="stat" style="border-left-color:#fb923c">
+        <b id="kpiInProgress" style="color:#fb923c">0</b><span>In Progress</span>
+      </div>
+      <div class="stat" style="border-left-color:#4ade80">
+        <b id="kpiResolved" style="color:#4ade80">0</b><span>Resolved</span>
+      </div>
+      <div class="stat" style="border-left-color:#f87171">
+        <b id="kpiRejected" style="color:#f87171">0</b><span>Rejected</span>
+      </div>
+    </div>
+
+    <section aria-labelledby="admPriorityTitle" style="background:var(--panel-2);border:1px solid var(--edge);border-left:4px solid #f87171;border-radius:6px;padding:10px 12px;margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <div><h3 id="admPriorityTitle" style="margin:0;color:#f87171;font:800 .95rem var(--display)">Priority Actions · High severity awaiting review</h3><span id="admPrioritySummary" style="font-size:.78rem;color:var(--muted)">Based on loaded complaints</span></div>
+      <div id="admSeveritySummary" aria-label="Loaded complaints by severity" style="display:flex;gap:10px;flex-wrap:wrap;font-size:.8rem"></div>
+      </div>
+      <div id="admPriorityList" style="display:flex;gap:8px;overflow-x:auto;padding-top:8px"></div>
+      <div id="admPriorityEmpty" class="hidden" style="padding:8px;color:var(--muted);font-size:.82rem">No submitted high-severity complaints in the loaded records.</div>
+    </section>
+
+    <!-- ── Filter & Search Toolbar ── -->
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--panel-2);border:1px solid var(--edge);border-radius:6px;padding:8px 12px;margin-bottom:12px">
+      <div style="display:flex;align-items:center;gap:6px">
+        <label for="admFilterStatus" style="font:700 .78rem var(--display);text-transform:uppercase;color:var(--muted)">Status:</label>
+        <select id="admFilterStatus" style="background:var(--panel);color:var(--text);border:1px solid var(--edge);border-radius:4px;padding:4px 8px;font:600 .85rem var(--body)">
+          <option value="">All Statuses</option>
+          <option value="SUBMITTED">Submitted</option>
+          <option value="ACKNOWLEDGED">Acknowledged</option>
+          <option value="IN_PROGRESS">In Progress</option>
+          <option value="RESOLVED">Resolved</option>
+          <option value="REJECTED">Rejected</option>
+        </select>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:6px">
+        <label for="admFilterSeverity" style="font:700 .78rem var(--display);text-transform:uppercase;color:var(--muted)">Severity:</label>
+        <select id="admFilterSeverity" style="background:var(--panel);color:var(--text);border:1px solid var(--edge);border-radius:4px;padding:4px 8px;font:600 .85rem var(--body)">
+          <option value="">All Severities</option>
+          <option value="high">High</option>
+          <option value="medium">Medium</option>
+          <option value="low">Low</option>
+        </select>
+      </div>
+
+      <div style="flex:1;min-width:180px">
+        <input type="text" id="admSearch" placeholder="Search by complaint #, location, citizen..." style="width:100%;background:var(--panel);color:var(--text);border:1px solid var(--edge);border-radius:4px;padding:5px 10px;font:14px var(--body)">
+      </div>
+
+      <button type="button" id="btnAdmExportCsv" style="min-height:32px;padding:4px 10px;font-size:.82rem">Export filtered CSV</button>
+      <button type="button" id="btnAdmRefresh" style="min-height:32px;padding:4px 10px;font-size:.82rem"><svg class="i"><use href="#i-clip"/></svg>Refresh</button>
+    </div>
+
+    <!-- ── Interactive Complaint Map Section ── -->
+    <div style="background:var(--panel-2);border:1px solid var(--edge);border-radius:6px;padding:10px 12px;margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font:700 .9rem var(--display);text-transform:uppercase;color:var(--sign);display:flex;align-items:center;gap:6px">
+            <svg class="i"><use href="#i-pin"/></svg>Complaint Geolocation Map
+          </span>
+          <span class="tag" style="font-size:.72rem">OpenStreetMap Tiles</span>
+        </div>
+        <div id="admMapStats" style="font-size:.82rem;color:var(--muted);display:flex;align-items:center;gap:12px">
+          <span><b id="admMapMappedCount" style="color:var(--sign)">0</b> mapped</span>
+          <span style="color:var(--edge)">|</span>
+          <span><b id="admMapNoGpsCount" style="color:#f87171">0</b> Location unavailable</span>
+        </div>
+      </div>
+      <div id="admMap" style="height:250px;width:100%;border-radius:6px;border:1px solid var(--edge);background:var(--panel);position:relative"></div>
+      <div style="display:flex;gap:14px;margin-top:6px;font-size:.75rem;color:var(--muted);flex-wrap:wrap">
+        <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#38bdf8;margin-right:4px"></span>Submitted</span>
+        <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#facc15;margin-right:4px"></span>Acknowledged</span>
+        <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#fb923c;margin-right:4px"></span>In Progress</span>
+        <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#4ade80;margin-right:4px"></span>Resolved</span>
+        <span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#f87171;margin-right:4px"></span>Rejected</span>
+      </div>
+    </div>
+
+    <!-- ── Road Damage Heatmap (aggregated, admin-only data) ── -->
+    <section aria-labelledby="admHeatmapTitle" style="background:var(--panel-2);border:1px solid var(--edge);border-radius:6px;padding:10px 12px;margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+        <div><h3 id="admHeatmapTitle" style="margin:0;color:var(--sign);font:800 .95rem var(--display)">Road Damage Heatmap · Reported Hotspots</h3><span style="font-size:.76rem;color:var(--muted)">Aggregated from complaints with recorded GPS in the latest 100 loaded records. No location is inferred.</span></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
+          <label style="font-size:.72rem;color:var(--muted)">From <input type="date" id="admHeatmapFrom" aria-label="Heatmap start date" style="display:block;background:var(--panel);color:var(--text);border:1px solid var(--edge);border-radius:4px;padding:5px"></label>
+          <label style="font-size:.72rem;color:var(--muted)">To <input type="date" id="admHeatmapTo" aria-label="Heatmap end date" style="display:block;background:var(--panel);color:var(--text);border:1px solid var(--edge);border-radius:4px;padding:5px"></label>
+          <label style="font-size:.72rem;color:var(--muted)">Severity <select id="admHeatmapSeverity" aria-label="Heatmap severity" style="display:block;background:var(--panel);color:var(--text);border:1px solid var(--edge);border-radius:4px;padding:5px"><option value="">All severities</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+          <button type="button" id="btnAdmHeatmapReset" style="min-height:32px;padding:4px 8px;font-size:.76rem">Reset</button>
+        </div>
+      </div>
+      <div id="admHeatmapSummary" role="status" aria-live="polite" style="font-size:.8rem;color:var(--muted);margin-bottom:6px">Waiting for complaint data...</div>
+      <div id="admHeatmapError" class="hidden" role="alert" style="color:#f87171;margin:6px 0">Could not load hotspot records. <button type="button" id="btnAdmHeatmapRetry">Retry</button></div>
+      <div id="admHeatmapMap" role="img" aria-label="Map of aggregated road damage hotspots" style="height:300px;width:100%;border-radius:6px;border:1px solid var(--edge);background:var(--panel);position:relative"></div>
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:.74rem;color:var(--muted);margin-top:5px"><span>Larger, warmer circles indicate more complaints in an approximate 0.001° grid cell. Click a hotspot for its count and severity mix.</span><span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#facc15"></i> 1</span><span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#fb923c"></i> 2–3</span><span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#f87171"></i> 4+</span></div>
+    </section>
+
+    <!-- ── Complaints Table & Detail Split ── -->
+    <div id="admMainGrid" style="display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px">
+      
+      <!-- Left: Table -->
+      <div style="max-height:50vh;overflow-y:auto;border:1px solid var(--edge);border-radius:6px;background:var(--panel)">
+        <div id="admTableLoading" style="text-align:center;padding:24px;color:var(--muted)">Loading municipal records...</div>
+        <div id="admTableError" class="hidden" role="alert" style="text-align:center;padding:24px;color:#f87171">Could not load municipal records. <button type="button" id="btnAdmRetry">Retry</button></div>
+        <div id="admTableEmpty" class="hidden" style="text-align:center;padding:32px;color:var(--muted)">No complaints matching filters.</div>
+        <table class="complaint-table" id="admTable" style="margin-top:0">
+          <thead>
+            <tr>
+              <th>Complaint #</th>
+              <th>Citizen</th>
+              <th>Location</th>
+              <th>Hazards</th>
+              <th>Severity</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="admTableBody"></tbody>
+        </table>
+      </div>
+
+      <!-- Right: Inspector & Status Management -->
+      <div id="admInspector" class="hidden" style="background:var(--panel-2);border:2px solid var(--edge);border-radius:8px;padding:12px;max-height:50vh;overflow-y:auto">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <div>
+            <h3 id="admDetNumber" style="font:800 1.2rem var(--display);margin:0;color:var(--sign)">RG-...</h3>
+            <span id="admDetDate" style="color:var(--muted);font-size:.78rem"></span>
+          </div>
+          <span id="admDetStatusBadge" class="badge">SUBMITTED</span>
+        </div>
+
+        <!-- Evidence photo -->
+        <div style="margin-bottom:8px;text-align:center">
+          <img id="admDetPhoto" style="max-width:100%;max-height:150px;border-radius:4px;border:1px solid var(--edge);object-fit:cover" alt="Complaint Evidence">
+          <div style="display:flex;justify-content:center;gap:10px;align-items:center;margin-top:4px">
+            <a id="admDetPhotoLink" href="#" target="_blank" style="font-size:.75rem">View High-Res Photo</a>
+          </div>
+          <button type="button" id="btnAdminDownloadPdf" style="margin-top:6px;width:100%;font-size:.78rem;min-height:32px;padding:4px 8px;border-color:var(--sign);color:var(--sign);justify-content:center">
+            <svg class="i"><use href="#i-save"/></svg>Download PDF Evidence Report
+          </button>
+        </div>
+
+        <div style="font-size:.85rem;line-height:1.45;margin-bottom:10px">
+          <p style="margin:2px 0"><b>Citizen:</b> <span id="admDetCitizen"></span></p>
+          <p style="margin:2px 0"><b>Location:</b> <span id="admDetLocation"></span></p>
+          <p style="margin:2px 0"><b>GPS:</b> <span id="admDetGps"></span></p>
+          <p style="margin:2px 0"><b>Authority / Jurisdiction:</b> <span id="admDetAuthority"></span></p>
+          <div id="admDetPortalBox" style="margin:4px 0 6px;padding:6px 8px;background:var(--panel);border-radius:4px;font-size:.82rem"></div>
+          <p style="margin:2px 0"><b>Citizen Remarks:</b> <span id="admDetDesc"></span></p>
+          <div style="margin-top:6px;padding:6px;background:var(--panel);border-radius:4px">
+            <b>Detection Details:</b>
+            <div id="admDetBoxes" style="font-size:.8rem;color:var(--muted);margin-top:2px"></div>
+          </div>
+        </div>
+
+        <!-- Status Management Action -->
+        <div style="border-top:2px dashed var(--edge);padding-top:10px">
+          <span class="plate" style="background:#fb923c;color:#fff;margin-bottom:6px">Update Municipal Action</span>
+          <div class="form-group" style="margin-bottom:8px">
+            <label for="admNewStatus" style="font-size:.75rem">Change Complaint Status</label>
+            <select id="admNewStatus" style="width:100%;background:var(--panel);color:var(--text);border:2px solid var(--edge);border-radius:6px;padding:6px 8px;font:700 .9rem var(--display);text-transform:uppercase">
+              <option value="ACKNOWLEDGED">ACKNOWLEDGED (Under Civic Review)</option>
+              <option value="IN_PROGRESS">IN_PROGRESS (Repair Crew Dispatched)</option>
+              <option value="RESOLVED">RESOLVED (Pothole / Crack Fixed)</option>
+              <option value="REJECTED">REJECTED (Duplicate / Out of Scope)</option>
+            </select>
+          </div>
+
+          <div class="form-group" style="margin-bottom:8px">
+            <label for="admNotes" style="font-size:.75rem">Municipal Work Order / Notes</label>
+            <textarea id="admNotes" placeholder="Enter repair crew assignment, target completion date, or resolution details..." style="min-height:50px;font-size:.82rem"></textarea>
+          </div>
+
+          <div style="display:flex;gap:6px">
+            <button type="button" id="btnAdmSaveStatus" class="primary" style="background:#4ade80;border-color:#4ade80;color:#052e16;flex:1;justify-content:center">
+              Save Status Update
+            </button>
+          </div>
+          <div aria-label="Quick status actions" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px">
+            <button type="button" data-admin-status="ACKNOWLEDGED">Acknowledge</button>
+            <button type="button" data-admin-status="IN_PROGRESS">In progress</button>
+            <button type="button" data-admin-status="RESOLVED">Resolved</button>
+          </div>
+          <div id="admStatusMsg" class="succ-msg"></div>
+          <div id="admStatusErr" class="err-msg"></div>
+        </div>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+<script>
+const NAMES = ["longitudinal crack", "transverse crack", "alligator crack", "pothole"];
+const COLORS = () => [0, 1, 2, 3].map((i) => getComputedStyle(document.documentElement).getPropertyValue(`--c${i}`).trim());
+const SIZE = 640, N_SAMPLES = 12;
+const $ = (id) => document.getElementById(id);
+const setStatus = (text) => ($("status").lastElementChild.textContent = text);
+const cv = $("cv"), ctx = cv.getContext("2d");
+let session, modelLoadFailed = false, activeModelKey = "production", conf = 0.25, current = null, camStream = null, looping = false, liveKind = null, liveGeneration = 0;
+let sampleIdx = 0, source = "sample", lastDets = null, scanToken = 0, liveFrames = 0;
+let inferenceQueue = Promise.resolve(), liveFrameTimes = [], audioContext = null, audioEnabled = false;
+let audioEpisodeActive = false, lastAudioAlertAt = -Infinity;
+const AUDIO_ALERT_CONFIDENCE = 0.65, AUDIO_ALERT_COOLDOWN_MS = 2000;
+// where and when the current photo was taken: from the photo's GPS data, the device, or typed in
+let meta = { lat: null, lon: null, when: null, how: null, place: "", city: "" };
+
+function setLiveState(message, state = "ready") {
+  const el = $("liveState");
+  el.textContent = message;
+  el.dataset.state = state;
+}
+
+function resetLiveMetrics() {
+  liveFrameTimes = [];
+  liveFrames = 0;
+  $("livePerf").textContent = "FPS — · ONNX — ms";
+  $("liveHazardCount").textContent = "0 hazards";
+  $("liveClasses").textContent = "No hazards detected this frame.";
+  audioEpisodeActive = false;
+}
+
+function updateDetectionSummary(dets) {
+  const counts = [0, 0, 0, 0];
+  dets.forEach((d) => { if (Number.isInteger(d.cls) && counts[d.cls] !== undefined) counts[d.cls]++; });
+  $("liveHazardCount").textContent = `${dets.length} ${dets.length === 1 ? "hazard" : "hazards"}`;
+  const summary = counts.map((count, i) => count ? `${count} ${NAMES[i]}${count === 1 ? "" : "s"}` : "").filter(Boolean);
+  $("liveClasses").textContent = summary.length ? summary.join(" · ") : "No hazards detected this frame.";
+}
+
+function recordLiveMetrics(inferenceMs) {
+  const now = performance.now();
+  liveFrameTimes.push(now);
+  if (liveFrameTimes.length > 10) liveFrameTimes.shift();
+  const elapsed = now - liveFrameTimes[0];
+  const fps = liveFrameTimes.length > 1 && elapsed > 0
+    ? (liveFrameTimes.length - 1) * 1000 / elapsed
+    : null;
+  $("livePerf").textContent = `FPS ${fps === null ? "measuring…" : fps.toFixed(1)} · ONNX ${inferenceMs.toFixed(1)} ms`;
+  liveFrames++;
+}
+
+function updateSoundButton() {
+  const supported = !!(window.AudioContext || window.webkitAudioContext);
+  const button = $("soundToggle");
+  button.disabled = !supported;
+  button.setAttribute("aria-pressed", String(audioEnabled));
+  button.textContent = supported ? `Sound alerts: ${audioEnabled ? "on" : "muted"}` : "Sound unavailable";
+}
+
+async function toggleSoundAlerts() {
+  if (audioEnabled) {
+    audioEnabled = false;
+    updateSoundButton();
+    return;
+  }
+  const Context = window.AudioContext || window.webkitAudioContext;
+  if (!Context) return updateSoundButton();
+  try {
+    audioContext ||= new Context();
+    await audioContext.resume();
+    audioEnabled = audioContext.state === "running";
+  } catch {
+    audioEnabled = false;
+  }
+  updateSoundButton();
+}
+
+function maybePlayHazardAlert(dets) {
+  const confidentHazard = dets.some((d) => d.score >= AUDIO_ALERT_CONFIDENCE);
+  if (!confidentHazard) { audioEpisodeActive = false; return; }
+  if (audioEpisodeActive) return;
+  audioEpisodeActive = true;
+  const now = performance.now();
+  if (!audioEnabled || !audioContext || audioContext.state !== "running" || now - lastAudioAlertAt < AUDIO_ALERT_COOLDOWN_MS) return;
+  lastAudioAlertAt = now;
+  try {
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = "sine";
+    oscillator.frequency.value = 880;
+    gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.08, audioContext.currentTime + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.13);
+    oscillator.connect(gain); gain.connect(audioContext.destination);
+    oscillator.start(); oscillator.stop(audioContext.currentTime + 0.14);
+  } catch { /* Audio is optional; inference and the UI continue if playback is unavailable. */ }
+}
+
+function runInference(tensor) {
+  const run = async () => {
+    const started = performance.now();
+    const result = await session.run({ images: tensor });
+    return { output: result.output0, inferenceMs: performance.now() - started };
+  };
+  const pending = inferenceQueue.then(run, run);
+  inferenceQueue = pending.then(() => undefined, () => undefined);
+  return pending;
+}
+
+$("soundToggle").addEventListener("click", toggleSoundAlerts);
+updateSoundButton();
+
+ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/";
+
+const MODEL_PATHS = {
+  production: "models/yolo11n.onnx",
+  candidate: "models/yolo11n_citizen_candidate.onnx",
+};
+
+async function switchModel(key) {
+  const choice = $("modelChoice"), previousKey = activeModelKey;
+  if (!MODEL_PATHS[key] || key === previousKey) return;
+  choice.disabled = true;
+  setStatus(`Loading ${key === "candidate" ? "experimental citizen candidate" : "production model"}…`);
+  const switching = inferenceQueue.then(async () => {
+    const next = await ort.InferenceSession.create(MODEL_PATHS[key], { executionProviders: ["wasm"] });
+    const previous = session;
+    session = next;
+    activeModelKey = key;
+    if (previous?.release) await previous.release();
+    if (current && !liveKind) {
+      const w = current instanceof HTMLImageElement ? current.naturalWidth : current.videoWidth;
+      const h = current instanceof HTMLImageElement ? current.naturalHeight : current.videoHeight;
+      if (w && h) {
+        detectStill(current, w, h).catch((e) => setStatus(`Model switched; current image could not be reprocessed: ${e.message}`));
+      }
+    }
+  });
+  inferenceQueue = switching.then(() => undefined, () => undefined);
+  try {
+    await switching;
+    setStatus(key === "candidate" ? "Experimental citizen candidate active." : "Production model active.");
+  } catch (e) {
+    choice.value = activeModelKey;
+    setStatus(`Model switch failed; ${activeModelKey} model remains active: ${e.message}`);
+  } finally {
+    choice.disabled = false;
+  }
+}
+
+$("modelChoice").addEventListener("change", (event) => switchModel(event.target.value));
+
+// Resize with padding to 640x640, keeping the aspect ratio ("letterbox"), as in training.
+function letterbox(src, w, h) {
+  const scale = Math.min(SIZE / w, SIZE / h);
+  const nw = Math.round(w * scale), nh = Math.round(h * scale);
+  const px = Math.floor((SIZE - nw) / 2), py = Math.floor((SIZE - nh) / 2);
+  const c = new OffscreenCanvas(SIZE, SIZE), g = c.getContext("2d");
+  g.fillStyle = "rgb(114,114,114)"; g.fillRect(0, 0, SIZE, SIZE);
+  g.drawImage(src, px, py, nw, nh);
+  const { data } = g.getImageData(0, 0, SIZE, SIZE);
+  const t = new Float32Array(3 * SIZE * SIZE), A = SIZE * SIZE;
+  for (let i = 0; i < A; i++) { t[i] = data[4 * i] / 255; t[A + i] = data[4 * i + 1] / 255; t[2 * A + i] = data[4 * i + 2] / 255; }
+  return { tensor: new ort.Tensor("float32", t, [1, 3, SIZE, SIZE]), scale, px, py };
+}
+
+function iou(a, b) {
+  const x1 = Math.max(a[0], b[0]), y1 = Math.max(a[1], b[1]), x2 = Math.min(a[2], b[2]), y2 = Math.min(a[3], b[3]);
+  const inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+  return inter / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter);
+}
+
+// Output is [1, 4 + classes, 8400]: box centre/size then one score per class, for 8400 candidate boxes.
+function decode(out, lb, w, h) {
+  const [, rows, n] = out.dims, d = out.data, boxes = [];
+  for (let i = 0; i < n; i++) {
+    let best = 0, cls = -1;
+    for (let c = 4; c < rows; c++) if (d[c * n + i] > best) { best = d[c * n + i]; cls = c - 4; }
+    if (best < conf) continue;
+    const cx = d[i], cy = d[n + i], bw = d[2 * n + i], bh = d[3 * n + i];
+    const x1 = (cx - bw / 2 - lb.px) / lb.scale, y1 = (cy - bh / 2 - lb.py) / lb.scale;
+    const x2 = (cx + bw / 2 - lb.px) / lb.scale, y2 = (cy + bh / 2 - lb.py) / lb.scale;
+    boxes.push({ box: [Math.max(0, x1), Math.max(0, y1), Math.min(w, x2), Math.min(h, y2)], score: best, cls });
+  }
+  // non-maximum suppression per class: keep the best box, drop overlapping duplicates
+  boxes.sort((a, b) => b.score - a.score);
+  const keep = [];
+  for (const b of boxes) if (!keep.some((k) => k.cls === b.cls && iou(k.box, b.box) > 0.45)) keep.push(b);
+  return keep;
+}
+
+function drawFrame(src, w, h) {
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  ctx.drawImage(src, 0, 0, w, h);
+}
+
+// one box; p < 1 animates a "lock-on": brackets close in from 40% larger, then the label appears
+function drawBox(d, w, p = 1) {
+  const col = COLORS()[d.cls], lw = Math.max(2, Math.round(w / 280)), fs = Math.max(13, Math.round(w / 40));
+  const e = 1 - Math.pow(1 - Math.min(1, Math.max(0, p)), 3);
+  let [x1, y1, x2, y2] = d.box;
+  const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2, k = 1 + 0.4 * (1 - e);
+  x1 = cx + (x1 - cx) * k; x2 = cx + (x2 - cx) * k; y1 = cy + (y1 - cy) * k; y2 = cy + (y2 - cy) * k;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, e * 1.6);
+  ctx.strokeStyle = col; ctx.lineWidth = lw;
+  if (e < 1) {                                   // corner brackets only while locking on
+    const L = Math.min(x2 - x1, y2 - y1) * 0.28;
+    ctx.beginPath();
+    for (const [x, y, sx, sy] of [[x1, y1, 1, 1], [x2, y1, -1, 1], [x1, y2, 1, -1], [x2, y2, -1, -1]]) {
+      ctx.moveTo(x + sx * L, y); ctx.lineTo(x, y); ctx.lineTo(x, y + sy * L);
+    }
+    ctx.lineWidth = lw * 1.6; ctx.stroke();
+  } else {
+    ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+  }
+  if (e > 0.7) {
+    ctx.globalAlpha = (e - 0.7) / 0.3;
+    ctx.font = `700 ${fs}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+    const label = `${NAMES[d.cls].toUpperCase()} ${Math.round(d.score * 100)}%`, tw = ctx.measureText(label).width + 10;
+    const ty = y1 > fs + 6 ? y1 - fs - 6 : y1;
+    ctx.fillStyle = col; ctx.fillRect(x1, ty, tw, fs + 6);
+    ctx.fillStyle = "#000"; ctx.fillText(label, x1 + 5, ty + fs);
+  }
+  ctx.restore();
+}
+
+function showCounts(dets) {
+  const col = COLORS(), counts = [0, 0, 0, 0];
+  dets.forEach((d) => counts[d.cls]++);
+  $("legend").innerHTML = NAMES.map((n, i) =>
+    `<div><span class="sw" style="background:${col[i]}"></span>${n}<span class="count">${counts[i]}</span></div>`).join("");
+}
+
+function draw(src, w, h, dets) {
+  drawFrame(src, w, h);
+  dets.forEach((d) => drawBox(d, w));
+  showCounts(dets);
+}
+
+// the scanning sweep: a sign-yellow line moves down, the scanned part gets a grid, a HUD shows progress
+function drawScan(src, w, h, p) {
+  drawFrame(src, w, h);
+  const y = p * h, g = Math.max(24, Math.round(w / 18)), fs = Math.max(13, Math.round(w / 38));
+  ctx.save();
+  ctx.fillStyle = "rgba(8, 10, 14, .28)"; ctx.fillRect(0, y, w, h - y);           // not yet scanned: dimmed
+  ctx.fillStyle = "rgba(250, 204, 21, .06)"; ctx.fillRect(0, 0, w, y);            // scanned: faint tint + grid
+  ctx.strokeStyle = "rgba(250, 204, 21, .16)"; ctx.lineWidth = 1; ctx.beginPath();
+  for (let x = 0; x <= w; x += g) { ctx.moveTo(x, 0); ctx.lineTo(x, y); }
+  for (let yy = 0; yy <= y; yy += g) { ctx.moveTo(0, yy); ctx.lineTo(w, yy); }
+  ctx.stroke();
+  const glow = ctx.createLinearGradient(0, y - h * 0.12, 0, y);
+  glow.addColorStop(0, "rgba(250, 204, 21, 0)"); glow.addColorStop(1, "rgba(250, 204, 21, .35)");
+  ctx.fillStyle = glow; ctx.fillRect(0, y - h * 0.12, w, h * 0.12);
+  ctx.fillStyle = "#facc15"; ctx.fillRect(0, y - 2, w, Math.max(3, h / 240));
+  ctx.font = `700 ${fs}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+  const label = `SCANNING FOR HAZARDS  ${Math.round(p * 100)}%`, tw = ctx.measureText(label).width + 16;
+  ctx.fillStyle = "rgba(17, 17, 17, .78)"; ctx.fillRect(10, 10, tw, fs + 12);
+  ctx.fillStyle = "#facc15"; ctx.fillText(label, 18, 10 + fs + 3);
+  ctx.restore();
+}
+
+// runs fn(t) every frame for `ms`, t going 0 -> 1; stops early if a newer scan started
+function animate(ms, token, fn) {
+  return new Promise((resolve) => {
+    const t0 = performance.now();
+    const step = () => {
+      if (token !== scanToken) return resolve(false);
+      const t = Math.min(1, (performance.now() - t0) / ms);
+      fn(t);
+      if (t < 1) requestAnimationFrame(step); else resolve(true);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+// a still photo: run the model while the scan plays, then lock onto each hazard one by one
+async function detectStill(src, w, h) {
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches || document.visibilityState !== "visible";
+  if (calm) return detect(src, w, h);
+  const token = ++scanToken, t0 = performance.now();
+  const lb = letterbox(src, w, h);
+  const result = runInference(lb.tensor).then(({ output, inferenceMs }) => ({ dets: decode(output, lb, w, h), ms: performance.now() - t0, inferenceMs }));
+  $("empty").classList.add("hidden");
+  $("timing").innerHTML = "<b>Scanning…</b>";
+  if (!(await animate(850, token, (t) => drawScan(src, w, h, t)))) return;
+  const { dets, ms, inferenceMs } = await result;
+  if (token !== scanToken) return;
+  const STEP = 160, POP = 320;
+  await animate(dets.length * STEP + POP, token, (t) => {
+    const now = t * (dets.length * STEP + POP);
+    drawFrame(src, w, h);
+    const shown = dets.filter((d, i) => now >= i * STEP);
+    shown.forEach((d, i) => drawBox(d, w, (now - i * STEP) / POP));
+    showCounts(shown);
+  });
+  if (token !== scanToken) return;
+  draw(src, w, h, dets);
+  finish(dets, ms, inferenceMs);
+}
+
+// sidebar: the caption ready to copy as soon as something is found, or an honest note when nothing is
+let shownWhat;
+async function updateShareCard(dets) {
+  const what = describe(dets);
+  $("none").classList.toggle("hidden", !!what);
+  $("sharebox").classList.toggle("hidden", !what);
+  if (what === shownWhat) return;                  // the camera calls this every frame: rebuild only on change
+  shownWhat = what;
+  if (what) $("capPrev").textContent = await buildCaption();
+  $("copyMsg").textContent = "";
+}
+
+function finish(dets, ms, inferenceMs = null) {
+  lastDets = dets; $("save").disabled = false; $("report").disabled = false;
+  if ($("btnSubmitComplaint")) $("btnSubmitComplaint").disabled = false;
+  updateDetectionSummary(dets);
+  if (liveKind && inferenceMs !== null) {
+    recordLiveMetrics(inferenceMs);
+    maybePlayHazardAlert(dets);
+    setLiveState(liveKind === "camera" ? "Camera live · processing frames" : "Video playing · processing frames", "live");
+  }
+  updateShareCard(dets);
+  $("empty").classList.add("hidden");
+  const label = source === "sample" ? `Sample ${sampleIdx + 1} of ${N_SAMPLES}` : source === "camera" ? "Live camera" : source;
+  $("timing").innerHTML = `<b>${label}</b> · ${dets.length} found · analysis ${Math.round(ms)} ms`;
+}
+
+async function detect(src, w, h, generation = liveGeneration) {
+  const t0 = performance.now();
+  const lb = letterbox(src, w, h);
+  const { output, inferenceMs } = await runInference(lb.tensor);
+  if (generation !== liveGeneration) return [];
+  const dets = decode(output, lb, w, h);
+  draw(src, w, h, dets);
+  finish(dets, performance.now() - t0, inferenceMs);
+  return dets;
+}
+
+// onload instead of img.decode(): decode() never settles while the tab is in the background
+function loadImage(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("could not load that image"));
+    img.src = url;
+  });
+}
+
+async function showImage(url) {
+  stopLoops();
+  const img = await loadImage(url);
+  current = img;
+  await detectStill(img, img.naturalWidth, img.naturalHeight);
+}
+
+// ---------- save: the marked-up photo with a white dock underneath ----------
+function stripe(g, x, y, w, h) {
+  g.save();
+  g.beginPath(); g.rect(x, y, w, h); g.clip();
+  g.fillStyle = "#111"; g.fillRect(x, y, w, h);
+  g.fillStyle = "#facc15";
+  for (let s = x - h; s < x + w + h; s += h * 2) {
+    g.beginPath(); g.moveTo(s, y + h); g.lineTo(s + h, y); g.lineTo(s + 2 * h, y); g.lineTo(s + h, y + h); g.fill();
+  }
+  g.restore();
+}
+
+function diamond(g, cx, cy, r) {
+  g.save();
+  g.beginPath(); g.moveTo(cx, cy - r); g.lineTo(cx + r, cy); g.lineTo(cx, cy + r); g.lineTo(cx - r, cy); g.closePath();
+  g.fillStyle = "#facc15"; g.fill(); g.lineWidth = Math.max(1.5, r * 0.07); g.strokeStyle = "#111"; g.stroke();
+  g.lineCap = "round"; g.lineWidth = r * 0.18;
+  g.beginPath(); g.moveTo(cx, cy - r * 0.45); g.lineTo(cx, cy + r * 0.12); g.stroke();
+  g.beginPath(); g.moveTo(cx, cy + r * 0.42); g.lineTo(cx, cy + r * 0.44); g.stroke();
+  g.restore();
+}
+
+function composite(locLine = "") {
+  const w = cv.width, h = cv.height;
+  const u = Math.max(w, 640) / 100;              // layout unit: 1% of the width (at least 6.4 px)
+  const pad = 3 * u, stripeH = Math.round(1.6 * u);
+  const titlePx = Math.round(4.6 * u), tagPx = Math.round(2.1 * u), countPx = Math.round(2.3 * u), locPx = Math.round(2.2 * u);
+  const col = ["#0284c7", "#9333ea", "#16a34a", "#dc2626"]; // the class colours, darkened to read on white
+  const counts = [0, 0, 0, 0]; (lastDets || []).forEach((d) => counts[d.cls]++);
+  const found = counts.map((n, i) => [n, i]).filter(([n]) => n > 0);
+
+  const out = document.createElement("canvas"), g = out.getContext("2d");
+  const F = (wt, px) => `${wt} ${px}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+  // measure first, to know whether the counts fit beside the title or need their own line
+  g.font = F(800, titlePx);
+  const titleW = g.measureText("ROAD HAZARD DETECTION").width + titlePx * 0.4;
+  g.font = F(700, countPx);
+  const items = found.length ? found.map(([n, i]) => `${n} ${NAMES[i]}${n > 1 ? "s" : ""}`.toUpperCase()) : ["NO DAMAGE FOUND"];
+  // each item is: swatch (1 countPx) + text + gap (0.9 countPx); no swatches or trailing gap when nothing was found
+  const countsW = found.length
+    ? items.reduce((a, t) => a + countPx + g.measureText(t).width + countPx * 0.9, 0) - countPx * 0.9
+    : g.measureText(items[0]).width;
+  const logoW = titlePx * 2.2, tx = pad + logoW;
+  const sideBySide = tx + titleW + 2 * pad + countsW <= w;
+
+  // stack the text lines: title, tagline, (location), (counts when they do not fit beside the title)
+  const lines = [titlePx, tagPx * 1.55];
+  if (locLine) lines.push(locPx * 1.6);
+  if (!sideBySide) lines.push(countPx * 1.9);
+  const textH = lines.reduce((a, b) => a + b, 0);
+  const dockH = Math.round(textH + 2 * pad);
+
+  out.width = w; out.height = h + stripeH + dockH;
+  g.drawImage(cv, 0, 0);
+  stripe(g, 0, h, w, stripeH);
+  g.fillStyle = "#ffffff"; g.fillRect(0, h + stripeH, w, dockH);
+
+  const top = h + stripeH;
+  let base = top + pad + titlePx * 0.85;          // title baseline
+  diamond(g, pad + titlePx * 0.8, top + pad + titlePx * 0.55, titlePx * 0.8);
+  g.textBaseline = "alphabetic";
+  g.font = F(800, titlePx);
+  let x = tx;
+  g.fillStyle = "#111"; g.fillText("ROAD ", x, base); x += g.measureText("ROAD ").width;
+  const hz = g.measureText("HAZARD").width;
+  g.fillStyle = "#facc15"; g.fillRect(x - titlePx * 0.08, base - titlePx * 0.8, hz + titlePx * 0.16, titlePx * 0.92);
+  g.fillStyle = "#111"; g.fillText("HAZARD", x, base); x += hz;
+  g.fillText(" DETECTION", x, base);
+  const titleBase = base;
+
+  base += tagPx * 1.55;
+  g.font = F(600, tagPx); g.fillStyle = "#555b66";
+  if ("letterSpacing" in g) g.letterSpacing = `${tagPx * 0.14}px`;
+  g.fillText("POTHOLES · CRACKS · INDIAN ROADS", tx, base);
+  if ("letterSpacing" in g) g.letterSpacing = "0px";
+
+  if (locLine) {                                  // map pin + "Road, Area, City · date"
+    base += locPx * 1.6;
+    const r = locPx * 0.36, px = tx + r, py = base - locPx * 0.42;
+    g.fillStyle = "#dc2626";
+    g.beginPath(); g.arc(px, py - r * 0.3, r, Math.PI, 0); g.lineTo(px, py + r * 1.3); g.closePath(); g.fill();
+    g.fillStyle = "#fff"; g.beginPath(); g.arc(px, py - r * 0.3, r * 0.4, 0, 2 * Math.PI); g.fill();
+    g.font = F(700, locPx); g.fillStyle = "#111";
+    let text = locLine;
+    while (g.measureText(text).width > w - tx - pad - r * 3 && text.length > 8) text = text.slice(0, -2);
+    if (text !== locLine) text = text.trimEnd() + "…";
+    g.fillText(text, tx + r * 2.8, base);
+  }
+
+  // counts: right-aligned beside the title, or on their own line underneath
+  g.font = F(700, countPx);
+  let cx = sideBySide ? w - pad - countsW : tx;
+  const cyCounts = sideBySide ? titleBase - titlePx * 0.12 : base + countPx * 1.7;
+  items.forEach((t, k) => {
+    if (found.length) {
+      g.fillStyle = col[found[k][1]];
+      g.fillRect(cx, cyCounts - countPx * 0.72, countPx * 0.72, countPx * 0.72);
+    }
+    const off = found.length ? countPx : 0;
+    g.fillStyle = "#111"; g.fillText(t, cx + off, cyCounts);
+    cx += off + g.measureText(t).width + countPx * 0.9;
+  });
+  return out;
+}
+
+async function save() {
+  if (!lastDets) return;
+  await document.fonts.ready;                    // draw the dock with the real signage font
+  const name = (source === "sample" ? `sample-${sampleIdx + 1}` : source === "camera" ? "camera" : source)
+    .replace(/\.[a-z0-9]+$/i, "").replace(/[^a-z0-9-]+/gi, "-").toLowerCase();
+  composite(locLine()).toBlob((blob) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = `road-hazard-${name}.png`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }, "image/png");
+}
+$("save").onclick = save;
+
+function stopLoops() {
+  liveGeneration++;
+  scanToken++;
+  looping = false;
+  liveKind = null;
+  if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
+  $("vid").pause();
+  $("tCam").classList.remove("on");
+  resetLiveMetrics();
+  setLiveState("Ready · choose camera or video", "ready");
+}
+
+function startLiveLoop(kind) {
+  liveKind = kind;
+  resetLiveMetrics();
+  setLiveState(kind === "camera" ? "Camera connected · processing frames" : "Video playing · processing frames", "live");
+  loop(kind);
+}
+
+function completeVideo() {
+  if (liveKind !== "video" || !$("vid").ended) return;
+  looping = false;
+  liveKind = null;
+  $("vid").pause();
+  setLiveState(`Video complete · ${liveFrames} frames processed`, "complete");
+}
+
+function cameraErrorMessage(error) {
+  if (error?.name === "NotAllowedError" || error?.name === "PermissionDeniedError") return "Camera permission was denied. Allow access in browser settings and try again.";
+  if (error?.name === "NotFoundError" || error?.name === "DevicesNotFoundError") return "No camera was found on this device.";
+  if (error?.name === "NotReadableError" || error?.name === "TrackStartError") return "The camera is busy or unavailable. Close other apps using it and try again.";
+  if (error?.name === "SecurityError" || (location.protocol !== "https:" && location.hostname !== "localhost" && location.hostname !== "127.0.0.1")) return "Camera access requires HTTPS or localhost.";
+  return "Camera unavailable. Check browser permissions and device connection.";
+}
+
+function videoErrorMessage(error) {
+  if (error?.name === "NotSupportedError") return "This video format is not supported by the browser.";
+  return "Video could not be played. Try another video file.";
+}
+
+async function loop(kind) {
+  if (looping) return;
+  const generation = liveGeneration;
+  const v = $("vid");
+  looping = true; current = v;
+  try {
+    while (looping && generation === liveGeneration && liveKind === kind) {
+      if (kind === "video" && v.ended) { completeVideo(); break; }
+      if (kind === "video" && v.error) throw new Error("Video decode failed");
+      if (v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0) {
+        await detect(v, v.videoWidth, v.videoHeight, generation);
+        if (!looping || generation !== liveGeneration || liveKind !== kind) break;
+        if (kind === "video" && v.ended) { completeVideo(); break; }
+      }
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+  } catch (error) {
+    if (generation === liveGeneration) {
+      stopLoops();
+      setLiveState(kind === "video" ? videoErrorMessage(error) : "Camera stream stopped unexpectedly.", "error");
+    }
+  } finally {
+    if (generation === liveGeneration) looping = false;
+  }
+}
+
+
+function setMode(mode) {
+  source = mode;
+  $("tSample").classList.toggle("on", mode === "sample");
+  $("prev").classList.toggle("hidden", mode !== "sample");
+  $("next").classList.toggle("hidden", mode !== "sample");
+  if (mode !== "sample") document.querySelectorAll(".thumbs img").forEach((x) => x.classList.remove("sel"));
+}
+
+// ---------- samples: click, arrows, or ← → keys ----------
+function pickSample(i) {
+  sampleIdx = (i + N_SAMPLES) % N_SAMPLES;
+  resetMeta();
+  setMode("sample");
+  const imgs = document.querySelectorAll(".thumbs img");
+  imgs.forEach((x, k) => x.classList.toggle("sel", k === sampleIdx));
+  imgs[sampleIdx].scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (session) showImage(imgs[sampleIdx].src);
+}
+for (let i = 0; i < N_SAMPLES; i++) {
+  const t = document.createElement("img");
+  t.src = `samples/${String(i + 1).padStart(2, "0")}.jpg`; t.alt = `Sample road ${i + 1}`; t.tabIndex = 0;
+  t.onclick = () => pickSample(i);
+  t.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickSample(i); } };
+  $("thumbs").append(t);
+}
+$("prev").onclick = () => pickSample(sampleIdx - 1);
+$("next").onclick = () => pickSample(sampleIdx + 1);
+$("tSample").onclick = () => pickSample(sampleIdx);
+document.addEventListener("keydown", (e) => {
+  if ((e.target instanceof Element && e.target.matches("input, select, textarea")) || source !== "sample") return;
+  if (e.key === "ArrowLeft") { e.preventDefault(); pickSample(sampleIdx - 1); }
+  if (e.key === "ArrowRight") { e.preventDefault(); pickSample(sampleIdx + 1); }
+});
+
+// ---------- one entry point for every file: upload, paste or drop ----------
+async function handleFile(file) {
+  if (!file) return;
+  if (!session) {
+    const message = modelLoadFailed ? "The detection model failed to load. Reload the page before processing video." : "The model is still loading, try again in a second.";
+    setStatus(message); setLiveState(message, modelLoadFailed ? "error" : "working"); return;
+  }
+  if (file.type.startsWith("image/")) {
+    setMode(file.name ? file.name : "Pasted image");
+    readPhotoMeta(file);
+    await showImage(URL.createObjectURL(file));
+  } else if (file.type.startsWith("video/")) {
+    resetMeta(); stopLoops(); setMode(file.name || "Video");
+    const generation = liveGeneration;
+    const v = $("vid"); v.srcObject = null; v.src = URL.createObjectURL(file); v.loop = false;
+    v.onerror = () => {
+      if (generation === liveGeneration && liveKind === "video") {
+        stopLoops();
+        setLiveState("Video could not be decoded by this browser.", "error");
+      }
+    };
+    setLiveState("Opening video…", "working");
+    try {
+      await v.play();
+      if (generation !== liveGeneration) return;
+      startLiveLoop("video");
+    } catch (error) {
+      if (generation !== liveGeneration) return;
+      stopLoops();
+      setLiveState(videoErrorMessage(error), "error");
+    }
+  } else {
+    setStatus(`That is a ${file.type || "file"} — drop a photo or a video.`);
+  }
+}
+$("fAny").onchange = (e) => { handleFile(e.target.files[0]); e.target.value = ""; };
+
+// paste: an image or video from the clipboard, or a link to an image
+document.addEventListener("paste", async (e) => {
+  const item = [...(e.clipboardData?.items ?? [])].find((it) => it.kind === "file");
+  if (item) { e.preventDefault(); return handleFile(item.getAsFile()); }
+  const text = e.clipboardData?.getData("text")?.trim();
+  if (text && /^https?:\/\/\S+$/i.test(text)) {
+    e.preventDefault();
+    try { stopLoops(); setMode("Pasted link"); await showImage(text); }
+    catch { setStatus("That site does not allow its images to be read by other pages. Save the image, then paste or drop it."); }
+  }
+});
+
+// drag and drop anywhere on the page
+let dragDepth = 0;
+const hasFiles = (e) => [...(e.dataTransfer?.types ?? [])].includes("Files");
+window.addEventListener("dragenter", (e) => { if (hasFiles(e)) { dragDepth++; $("drop").classList.add("show"); } });
+window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("drop").classList.remove("show"); } });
+window.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+window.addEventListener("drop", (e) => {
+  e.preventDefault(); dragDepth = 0; $("drop").classList.remove("show");
+  handleFile(e.dataTransfer.files[0]);
+});
+
+// the "+" box: click or Enter to browse, glows while a file is dragged over it
+const addbox = $("addbox");
+addbox.onclick = (e) => { if (!e.target.closest("#pasteBtn")) $("fAny").click(); };
+addbox.onkeydown = (e) => { if (e.target === addbox && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); $("fAny").click(); } };
+addbox.addEventListener("dragover", () => addbox.classList.add("over"));
+addbox.addEventListener("dragleave", () => addbox.classList.remove("over"));
+window.addEventListener("drop", () => addbox.classList.remove("over"));
+
+// Paste button: reads the clipboard directly (needed on phones, where there is no Ctrl+V);
+// the browser asks for permission the first time
+$("pasteBtn").onclick = async () => {
+  try {
+    for (const item of await navigator.clipboard.read()) {
+      const type = item.types.find((t) => t.startsWith("image/") || t.startsWith("video/"));
+      if (type) return handleFile(new File([await item.getType(type)], "Pasted image", { type }));
+    }
+    const text = (await navigator.clipboard.readText()).trim();
+    if (/^https?:\/\/\S+$/i.test(text)) { stopLoops(); setMode("Pasted link"); return await showImage(text); }
+    setStatus("Nothing to paste: copy a photo first.");
+  } catch {
+    setStatus("This browser blocked the Paste button. Press Ctrl+V anywhere on the page instead.");
+  }
+};
+
+// ---------- location, authorities and captions for public reports ----------
+const EXIFR = "https://cdn.jsdelivr.net/npm/exifr@7/dist/lite.esm.mjs";
+let AUTH = null;
+const authorities = async () => (AUTH ??= await (await fetch("authorities.json")).json());
+
+function resetMeta() {
+  meta = { lat: null, lon: null, when: null, how: null, place: "", city: "" };
+  $("loc").value = ""; $("tags").value = ""; capEdited = false; shownWhat = undefined;   // a new photo starts a new report
+}
+
+// GPS and capture time from the photo's EXIF data (phones and most dashcams write it; screenshots do not)
+async function readPhotoMeta(file) {
+  resetMeta();
+  try {
+    const exifr = (await import(EXIFR)).default;
+    const t = await exifr.parse(file);           // one read gives latitude/longitude (already decimal) and the capture time
+    if (t?.latitude) Object.assign(meta, { lat: t.latitude, lon: t.longitude, how: "from the photo's GPS" });
+    if (t?.DateTimeOriginal) meta.when = new Date(t.DateTimeOriginal);
+  } catch { /* no EXIF reader or no data: the user can still type the place */ }
+}
+
+// coordinates -> "Road, Area, City" with OpenStreetMap's Nominatim (only when the report panel is opened)
+async function placeName(lat, lon) {
+  const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=en&lat=${lat}&lon=${lon}`;
+  const a = (await (await fetch(url)).json()).address || {};
+  const city = a.city || a.town || a.village || a.county || a.state_district || "";
+  const area = a.suburb || a.neighbourhood || a.quarter || a.city_district || "";
+  meta.city = city;
+  return [a.road, area, city].filter((x, i, arr) => x && arr.indexOf(x) === i).join(", ");
+}
+
+async function tagsFor(place, city) {
+  const A = await authorities(), text = `${place} ${city}`.toLowerCase();
+  const hit = A.cities.find((c) => c.match.some((m) => text.includes(m)));
+  const tags = hit ? [...hit.civic, ...hit.traffic] : [];
+  if (/\bnh[- ]?\d+|national highway/i.test(place)) tags.push(...A.national_highways);
+  meta.city = hit?.name || city;
+  return { tags, known: !!hit };
+}
+
+async function resolveAuthorityRouting(place, city, authorityTag) {
+  const A = await authorities();
+  const text = `${place || ""} ${city || ""} ${authorityTag || ""}`.toLowerCase();
+
+  // Check national highway first
+  const nhMatch = (A.national_highways || []).some(h => text.includes(h.toLowerCase())) ||
+                  /\bnh[- ]?\d+|national highway|expressway/i.test(text);
+  if (nhMatch && A.national_highway_routing) {
+    return {
+      verified: true,
+      name: A.national_highway_routing.authority_name,
+      city: "National Highway",
+      tags: A.national_highways || ["@NHAI_Official", "@MORTHIndia"],
+      portal_name: A.national_highway_routing.portal_name,
+      portal_url: A.national_highway_routing.portal_url,
+      helpline: A.national_highway_routing.helpline,
+      disclaimer: A.disclaimer
+    };
+  }
+
+  // Check cities
+  const hit = (A.cities || []).find(c => c.match.some(m => text.includes(m)));
+  if (hit) {
+    return {
+      verified: true,
+      name: hit.authority_name || hit.name,
+      city: hit.name,
+      tags: [...hit.civic, ...hit.traffic],
+      portal_name: hit.portal_name,
+      portal_url: hit.portal_url,
+      helpline: hit.helpline,
+      disclaimer: A.disclaimer
+    };
+  }
+
+  return {
+    verified: false,
+    name: A.unverified_message || "Authority needs manual verification",
+    city: null,
+    tags: [],
+    portal_name: null,
+    portal_url: null,
+    helpline: null,
+    disclaimer: A.disclaimer
+  };
+}
+
+const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
+function describe(dets) {
+  const counts = [0, 0, 0, 0]; dets.forEach((d) => counts[d.cls]++);
+  const parts = counts.map((n, i) => (n ? plural(n, NAMES[i]) : null)).filter(Boolean);
+  if (!parts.length) return null;
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+}
+const fmtDate = (d) => d?.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+function locLine() {
+  const place = ($("loc")?.value || meta.place || "").trim();
+  const when = fmtDate(meta.when || (source === "camera" ? new Date() : null));
+  return [place, when].filter(Boolean).join(" · ");
+}
+
+async function buildCaption() {
+  const A = await authorities();
+  const what = describe(lastDets || []);
+  const place = $("loc").value.trim(), when = fmtDate(meta.when);
+  const cityTag = meta.city ? `#${meta.city.replace(/[^A-Za-z]/g, "")}Roads` : "";
+  const lines = [
+    what ? `🚧 ${what[0].toUpperCase() + what.slice(1)} spotted${place ? ` at ${place}` : ""}${when ? ` (${when})` : ""}.`
+         : `Road check${place ? ` at ${place}` : ""}${when ? ` (${when})` : ""}: no damage detected.`,
+    what ? "Please fix this before someone gets hurt." : "",
+    $("tags").value.trim(),
+    [...A.hashtags, cityTag].filter(Boolean).join(" "),
+  ];
+  return lines.filter(Boolean).join("\n");
+}
+
+let capEdited = false;
+async function refreshCaption() {
+  if (!capEdited) $("cap").value = await buildCaption();
+  const n = [...$("cap").value].length;               // X counts characters, not bytes
+  $("cnt").textContent = `${n} / 280 for X`;
+  $("cnt").style.color = n > 280 ? "var(--c3)" : "";
+}
+
+async function fillLocation(lat, lon, how) {
+  $("locSrc").textContent = "Looking up the place…";
+  try {
+    const place = await placeName(lat, lon);
+    meta.place = place; $("loc").value = place;
+    $("locSrc").textContent = how;
+  } catch { $("locSrc").textContent = "Could not look up the place: type it in"; }
+  await refreshTags();
+}
+
+async function refreshTags() {
+  const { tags, known } = await tagsFor($("loc").value, meta.city);
+  $("tags").value = tags.join(" ");
+  $("tagSrc").textContent = known ? `${meta.city}: check before posting` : "";
+  $("tagNote").textContent = known ? "" : "No handles saved for this place yet: add the local municipal corporation and traffic police.";
+  await refreshCaption();
+}
+
+async function openReport() {
+  if (!lastDets) return;
+  await document.fonts.ready;
+  capEdited = false; $("shareMsg").textContent = "";
+  $("loc").value = meta.place;
+  $("locSrc").textContent = meta.how || (meta.lat ? "" : "No GPS in this photo: type the place or use your location");
+  $("rpImg").src = composite(locLine()).toDataURL("image/jpeg", 0.9);
+  $("dlg").showModal();
+  // edits made in the report panel show up in the sidebar caption too
+  $("dlg").addEventListener("close", async () => { if (describe(lastDets || [])) $("capPrev").textContent = capEdited ? $("cap").value : await buildCaption(); }, { once: true });
+  if (meta.lat && !meta.place) await fillLocation(meta.lat, meta.lon, meta.how);
+  else await refreshTags();
+  $("rpImg").src = composite(locLine()).toDataURL("image/jpeg", 0.9);
+}
+$("report").onclick = openReport;
+
+$("gps").onclick = () => {
+  if (!navigator.geolocation) { $("locSrc").textContent = "This browser cannot share its location"; return; }
+  $("locSrc").textContent = "Asking for your location…";
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      Object.assign(meta, { lat: pos.coords.latitude, lon: pos.coords.longitude, how: "from your device's location" });
+      if (!meta.when) meta.when = new Date();
+      await fillLocation(meta.lat, meta.lon, meta.how);
+      $("rpImg").src = composite(locLine()).toDataURL("image/jpeg", 0.9);
+    },
+    (err) => { $("locSrc").textContent = `Location not available (${err.message})`; },
+    { enableHighAccuracy: true, timeout: 10000 });
+};
+let locTimer;
+$("loc").oninput = () => {
+  meta.place = $("loc").value;
+  clearTimeout(locTimer);
+  locTimer = setTimeout(async () => { await refreshTags(); $("rpImg").src = composite(locLine()).toDataURL("image/jpeg", 0.9); }, 400);
+};
+$("tags").oninput = () => refreshCaption();
+$("cap").oninput = () => { capEdited = true; refreshCaption(); };
+
+const reportBlob = () => new Promise((r) => composite(locLine()).toBlob(r, "image/png"));
+const fileName = () => `road-hazard-${(meta.city || "report").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`;
+async function downloadReport() {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await reportBlob()); a.download = fileName(); a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+$("dlBtn").onclick = downloadReport;
+$("copyCap").onclick = async () => {
+  try { await navigator.clipboard.writeText($("cap").value); $("shareMsg").textContent = "Caption copied."; }
+  catch { $("cap").select(); $("shareMsg").textContent = "Press Ctrl+C to copy the selected caption."; }
+};
+$("copyCap2").onclick = async () => {
+  const text = capEdited ? $("cap").value : await buildCaption();
+  $("capPrev").textContent = text;
+  try { await navigator.clipboard.writeText(text); $("copyMsg").textContent = "Caption copied. Paste it with your photo."; }
+  catch {
+    const r = document.createRange(); r.selectNodeContents($("capPrev"));
+    getSelection().removeAllRanges(); getSelection().addRange(r);
+    $("copyMsg").textContent = "Press Ctrl+C to copy the selected caption.";
+  }
+};
+$("openRep").onclick = openReport;
+// phones: the share sheet sends photo + caption straight to X, Instagram or WhatsApp
+$("share").onclick = async () => {
+  const file = new File([await reportBlob()], fileName(), { type: "image/png" });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], text: $("cap").value }); return; }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  await downloadReport();
+  try { await navigator.clipboard.writeText($("cap").value); } catch { /* ignore */ }
+  $("shareMsg").textContent = "Photo saved and caption copied. Open X or Instagram, paste the caption and attach the photo.";
+};
+// desktop: X's post page with the caption filled in (X does not let other sites attach the photo)
+$("openX").onclick = async () => {
+  await downloadReport();
+  $("shareMsg").textContent = "Photo saved: attach it to the post that just opened.";
+  window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent($("cap").value)}`, "_blank", "noopener");
+};
+
+$("tCam").onclick = async () => {
+  if (camStream) { stopLoops(); return pickSample(sampleIdx); }
+  if (!session) {
+    setLiveState(modelLoadFailed ? "The detection model failed to load. Reload the page before starting the camera." : "The detection model is still loading.", modelLoadFailed ? "error" : "working");
+    return;
+  }
+  stopLoops(); resetMeta();
+  if (!navigator.mediaDevices?.getUserMedia) {
+    setLiveState("Camera access is not supported by this browser. Try HTTPS or localhost.", "error");
+    return;
+  }
+  const generation = liveGeneration;
+  setLiveState("Requesting camera permission…", "working");
+  let stream = null;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+    if (generation !== liveGeneration) { stream.getTracks().forEach((track) => track.stop()); return; }
+    camStream = stream;
+    setMode("camera");
+    const v = $("vid"); v.onerror = null; v.src = ""; v.srcObject = stream; await v.play();
+    if (generation !== liveGeneration) { stream.getTracks().forEach((track) => track.stop()); if (camStream === stream) camStream = null; return; }
+    stream.getVideoTracks().forEach((track) => track.addEventListener("ended", () => {
+      if (liveKind === "camera" && generation === liveGeneration) {
+        stopLoops();
+        setLiveState("Camera connection ended.", "error");
+      }
+    }, { once: true }));
+    $("tCam").classList.add("on");
+    startLiveLoop("camera");
+  } catch (error) {
+    if (generation !== liveGeneration) return;
+    stopLoops();
+    setLiveState(cameraErrorMessage(error), "error");
+  }
+};
+$("conf").oninput = (e) => {
+  conf = +e.target.value; $("confV").textContent = conf.toFixed(2);
+  if (current instanceof HTMLImageElement) detect(current, current.naturalWidth, current.naturalHeight);
+};
+
+// ════════════════════════════════════════════════════════════════════════
+// ── RoadGuard AI Backend Integration (Auth, Complaints, History) ──
+// ════════════════════════════════════════════════════════════════════════
+const API_BASE = window.ROADGUARD_API || (location.protocol.startsWith("http") ? "" : "http://localhost:8001");
+let currentUser = null;
+
+function getAuthToken() {
+  return sessionStorage.getItem("rg_token");
+}
+
+function authHeaders(extra = {}) {
+  const token = getAuthToken();
+  const h = { ...extra };
+  if (token) h["Authorization"] = `Bearer ${token}`;
+  return h;
+}
+
+function safeApiErrorMessage(detail, fallback) {
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => item && typeof item.msg === "string" ? item.msg.trim() : "")
+      .filter(Boolean);
+    if (messages.length) return messages.join(" ");
+  }
+  return fallback;
+}
+
+function updateAuthUI(user) {
+  currentUser = user;
+  $("btnAdminLogin").classList.toggle("hidden", user?.role === "admin");
+  if (user) {
+    $("btnAuth").classList.add("hidden");
+    $("userProfile").classList.remove("hidden");
+    $("userNameText").textContent = user.name || user.email.split("@")[0];
+    const w = $("compAuthWarning");
+    if (w) w.classList.add("hidden");
+    if (user.role === "admin") {
+      $("btnAdminDash").classList.remove("hidden");
+    } else {
+      $("btnAdminDash").classList.add("hidden");
+    }
+  } else {
+    $("btnAuth").classList.remove("hidden");
+    $("userProfile").classList.add("hidden");
+    $("btnAdminDash").classList.add("hidden");
+    const w = $("compAuthWarning");
+    if (w) w.classList.remove("hidden");
+  }
+}
+
+async function checkAuth() {
+  const token = getAuthToken();
+  if (!token) {
+    updateAuthUI(null);
+    return;
+  }
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/me`, { headers: authHeaders() });
+    if (res.ok) {
+      const user = await res.json();
+      sessionStorage.setItem("rg_user", JSON.stringify(user));
+      updateAuthUI(user);
+    } else if (res.status === 401) {
+      logout(false);
+    }
+  } catch {
+    const cached = sessionStorage.getItem("rg_user");
+    if (cached) {
+      try { updateAuthUI(JSON.parse(cached)); } catch { updateAuthUI(null); }
+    } else {
+      updateAuthUI(null);
+    }
+  }
+}
+
+function logout(notify = true) {
+  sessionStorage.removeItem("rg_token");
+  sessionStorage.removeItem("rg_user");
+  currentUser = null;
+  updateAuthUI(null);
+  if (notify) setStatus("Signed out successfully.");
+}
+
+function openAuthModal(mode = "login", note = "") {
+  $("authNote").textContent = note;
+  $("authError").textContent = "";
+  $("authError").classList.remove("show");
+  $("authSuccess").textContent = "";
+  $("authSuccess").classList.remove("show");
+  
+  if (mode === "login") {
+    $("tabLogin").classList.add("active");
+    $("tabRegister").classList.remove("active");
+    $("formLogin").classList.remove("hidden");
+    $("formRegister").classList.add("hidden");
+  } else {
+    $("tabLogin").classList.remove("active");
+    $("tabRegister").classList.add("active");
+    $("formLogin").classList.add("hidden");
+    $("formRegister").classList.remove("hidden");
+  }
+  $("dlgAuth").showModal();
+}
+
+function openAdminLogin() {
+  $("adminLoginError").textContent = "";
+  $("adminLoginError").classList.remove("show");
+  if (currentUser?.role === "admin") {
+    loadAdminDashboard();
+    return;
+  }
+  $("dlgAdminLogin").showModal();
+  $("adminLoginEmail").focus();
+}
+
+async function requestAdminLogin(email, password) {
+  const res = await fetch(`${API_BASE}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(safeApiErrorMessage(data.detail, "Authentication failed. Check your email and password."));
+  if (data.user?.role !== "admin") {
+    throw new Error("This account does not have administrator access. Use Citizen Sign In instead.");
+  }
+  if (!data.access_token) throw new Error("Admin sign-in could not be completed. Please try again.");
+  return data;
+}
+
+// Auth UI Event Listeners
+$("btnAuth").onclick = () => openAuthModal("login");
+$("btnAdminLogin").onclick = openAdminLogin;
+$("btnAdminLoginClose").onclick = () => $("dlgAdminLogin").close();
+$("btnAdminLoginSubmit").onclick = async () => {
+  const email = $("adminLoginEmail").value.trim();
+  const password = $("adminLoginPass").value;
+  const submit = $("btnAdminLoginSubmit");
+  const error = $("adminLoginError");
+  error.textContent = "";
+  error.classList.remove("show");
+  if (!email || !password) {
+    error.textContent = "Please enter both email and password.";
+    error.classList.add("show");
+    return;
+  }
+  submit.disabled = true;
+  submit.textContent = "Signing In...";
+  try {
+    const data = await requestAdminLogin(email, password);
+    sessionStorage.setItem("rg_token", data.access_token);
+    sessionStorage.setItem("rg_user", JSON.stringify(data.user));
+    updateAuthUI(data.user);
+    $("dlgAdminLogin").close();
+    setStatus(`Welcome back, ${data.user.name || data.user.email}!`);
+    await loadAdminDashboard();
+  } catch (err) {
+    error.textContent = err.message || "Admin sign-in failed. Please try again.";
+    error.classList.add("show");
+  } finally {
+    submit.disabled = false;
+    submit.textContent = "Sign In to Admin Dashboard";
+  }
+};
+$("btnLogout").onclick = () => logout(true);
+$("tabLogin").onclick = () => {
+  $("tabLogin").classList.add("active");
+  $("tabRegister").classList.remove("active");
+  $("formLogin").classList.remove("hidden");
+  $("formRegister").classList.add("hidden");
+  $("authError").classList.remove("show");
+};
+$("tabRegister").onclick = () => {
+  $("tabRegister").classList.add("active");
+  $("tabLogin").classList.remove("active");
+  $("formRegister").classList.remove("hidden");
+  $("formLogin").classList.add("hidden");
+  $("authError").classList.remove("show");
+};
+$("linkCompSignIn").onclick = (e) => {
+  e.preventDefault();
+  $("dlgComplaint").close();
+  openAuthModal("login", "Sign in to submit your civic complaint.");
+};
+
+// Login Submit
+$("btnLoginSubmit").onclick = async () => {
+  const email = $("loginEmail").value.trim();
+  const password = $("loginPass").value;
+  const errBox = $("authError");
+  errBox.classList.remove("show");
+
+  if (!email || !password) {
+    errBox.textContent = "Please enter both email and password.";
+    errBox.classList.add("show");
+    return;
+  }
+  $("btnLoginSubmit").disabled = true;
+  $("btnLoginSubmit").textContent = "Signing In...";
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(safeApiErrorMessage(data.detail, "Authentication failed."));
+    }
+    sessionStorage.setItem("rg_token", data.access_token);
+    sessionStorage.setItem("rg_user", JSON.stringify(data.user));
+    updateAuthUI(data.user);
+    $("dlgAuth").close();
+    setStatus(`Welcome back, ${data.user.name}!`);
+    if ($("dlgComplaint").dataset.pending === "true") {
+      openComplaintModal();
+    }
+  } catch (err) {
+    errBox.textContent = err.message;
+    errBox.classList.add("show");
+  } finally {
+    $("btnLoginSubmit").disabled = false;
+    $("btnLoginSubmit").textContent = "Sign In";
+  }
+};
+
+// Register Submit
+$("btnRegisterSubmit").onclick = async () => {
+  const name = $("regName").value.trim();
+  const email = $("regEmail").value.trim();
+  const password = $("regPass").value;
+  const errBox = $("authError");
+  errBox.classList.remove("show");
+
+  if (!name || !email || !password) {
+    errBox.textContent = "Please fill in all fields.";
+    errBox.classList.add("show");
+    return;
+  }
+  if (password.length < 8) {
+    errBox.textContent = "Password must be at least 8 characters.";
+    errBox.classList.add("show");
+    return;
+  }
+  $("btnRegisterSubmit").disabled = true;
+  $("btnRegisterSubmit").textContent = "Creating Account...";
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, email, password })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(safeApiErrorMessage(data.detail, "Registration failed."));
+    }
+    // Auto-login after registration
+    const loginRes = await fetch(`${API_BASE}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password })
+    });
+    const loginData = await loginRes.json();
+    if (loginRes.ok) {
+      sessionStorage.setItem("rg_token", loginData.access_token);
+      sessionStorage.setItem("rg_user", JSON.stringify(loginData.user));
+      updateAuthUI(loginData.user);
+    }
+    $("dlgAuth").close();
+    setStatus(`Citizen account registered! Welcome, ${data.name}.`);
+    if ($("dlgComplaint").dataset.pending === "true") {
+      openComplaintModal();
+    }
+  } catch (err) {
+    errBox.textContent = err.message;
+    errBox.classList.add("show");
+  } finally {
+    $("btnRegisterSubmit").disabled = false;
+    $("btnRegisterSubmit").textContent = "Create Citizen Account";
+  }
+};
+
+// ── Complaint Preview & Filing ──
+async function openComplaintModal() {
+  if (!lastDets) {
+    setStatus("No hazards detected yet. Please select or upload a road photo.");
+    return;
+  }
+  $("dlgComplaint").dataset.pending = "false";
+  if (!getAuthToken()) {
+    $("dlgComplaint").dataset.pending = "true";
+    openAuthModal("login", "Please sign in or register to file and track your complaint.");
+    return;
+  }
+
+  // Set evidence preview image
+  $("compImg").src = cv.toDataURL("image/jpeg", 0.9);
+
+  // Breakdown of detected hazards
+  const counts = [0, 0, 0, 0];
+  lastDets.forEach(d => counts[d.cls]++);
+  const potholeCount = counts[3]; // D40
+  const crackCount = counts[0] + counts[1] + counts[2];
+  const total = lastDets.length;
+
+  let descText = "";
+  if (potholeCount > 0 && crackCount > 0) {
+    descText = `${potholeCount} Pothole${potholeCount > 1 ? "s" : ""} · ${crackCount} Crack${crackCount > 1 ? "s" : ""}`;
+  } else if (potholeCount > 0) {
+    descText = `${potholeCount} Pothole${potholeCount > 1 ? "s" : ""}`;
+  } else if (crackCount > 0) {
+    descText = `${crackCount} Road Crack${crackCount > 1 ? "s" : ""}`;
+  } else {
+    descText = "Road Inspection Frame";
+  }
+  $("compHazardsList").textContent = descText;
+
+  // Derive severity
+  const sev = total >= 5 ? "high" : (total >= 2 ? "medium" : "low");
+  const badge = $("compSeverityBadge");
+  badge.className = `badge badge-${sev}`;
+  badge.textContent = `${sev.toUpperCase()} SEVERITY`;
+
+  // Pre-fill location & authority
+  $("compAddress").value = $("loc").value.trim() || meta.place || (meta.city ? `Road in ${meta.city}` : "Indian Road");
+  $("compGps").value = (meta.lat != null && meta.lon != null) ? `${meta.lat.toFixed(5)}, ${meta.lon.toFixed(5)}` : "";
+  $("compAuthority").value = $("tags").value.trim() || meta.city || "";
+  $("compDesc").value = "";
+  $("compError").classList.remove("show");
+  $("compError").textContent = "";
+
+  $("dlgComplaint").showModal();
+}
+
+$("btnSubmitComplaint").onclick = openComplaintModal;
+$("btnSideComplaint").onclick = openComplaintModal;
+$("btnDlgComplaint").onclick = () => {
+  $("dlg").close();
+  openComplaintModal();
+};
+
+// Device GPS in Complaint Modal
+$("btnCompUseGps").onclick = () => {
+  if (!navigator.geolocation) {
+    $("compGps").placeholder = "Geolocation not supported";
+    return;
+  }
+  $("btnCompUseGps").disabled = true;
+  $("btnCompUseGps").textContent = "Locating...";
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      const lat = pos.coords.latitude;
+      const lon = pos.coords.longitude;
+      $("compGps").value = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+      meta.lat = lat; meta.lon = lon;
+      try {
+        const place = await placeName(lat, lon);
+        if (place) $("compAddress").value = place;
+        const tags = await tagsFor(place, meta.city);
+        if (tags.length) $("compAuthority").value = tags.join(" ");
+      } catch { /* Nominatim error ignored */ }
+      $("btnCompUseGps").disabled = false;
+      $("btnCompUseGps").innerHTML = `<svg class="i"><use href="#i-pin"/></svg>Device GPS`;
+    },
+    (err) => {
+      $("btnCompUseGps").disabled = false;
+      $("btnCompUseGps").innerHTML = `<svg class="i"><use href="#i-pin"/></svg>Device GPS`;
+      alert("Could not retrieve GPS: " + err.message);
+    },
+    { enableHighAccuracy: true, timeout: 8000 }
+  );
+};
+
+// Final Submit Complaint Button
+$("btnSubmitComplaintFinal").onclick = async () => {
+  if (!lastDets) return;
+  const errBox = $("compError");
+  errBox.classList.remove("show");
+
+  const address = $("compAddress").value.trim();
+  if (!address) {
+    errBox.textContent = "Please provide an address or landmark for the hazard location.";
+    errBox.classList.add("show");
+    return;
+  }
+
+  // Parse GPS if typed or auto-filled
+  let lat = null, lon = null;
+  const gpsVal = $("compGps").value.trim();
+  if (gpsVal) {
+    const parts = gpsVal.split(",").map(p => parseFloat(p.trim()));
+    if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+      lat = parts[0];
+      lon = parts[1];
+    }
+  }
+
+  const authority = $("compAuthority").value.trim();
+  const description = $("compDesc").value.trim();
+  const total = lastDets.length;
+  const sev = total >= 5 ? "high" : (total >= 2 ? "medium" : "low");
+
+  // Format detection_data JSON
+  const detectionData = {
+    hazard_counts: {
+      potholes: lastDets.filter(d => d.cls === 3).length,
+      longitudinal_cracks: lastDets.filter(d => d.cls === 0).length,
+      transverse_cracks: lastDets.filter(d => d.cls === 1).length,
+      alligator_cracks: lastDets.filter(d => d.cls === 2).length,
+      total_hazards: total
+    },
+    detections: lastDets.map(d => ({
+      class: NAMES[d.cls],
+      confidence: Math.round(d.score * 100) / 100,
+      box: d.box.map(Math.round)
+    }))
+  };
+
+  const btn = $("btnSubmitComplaintFinal");
+  btn.disabled = true;
+  btn.textContent = "Uploading & Submitting...";
+
+  try {
+    const formData = new FormData();
+    if (typeof lat === "number" && Number.isFinite(lat) && lat >= -90 && lat <= 90) formData.append("latitude", lat);
+    if (typeof lon === "number" && Number.isFinite(lon) && lon >= -180 && lon <= 180) formData.append("longitude", lon);
+    formData.append("address", address);
+    if (authority) formData.append("authority", authority);
+    if (description) formData.append("description", description);
+    formData.append("detection_count", total);
+    formData.append("detection_data", JSON.stringify(detectionData));
+    formData.append("severity", sev);
+
+    // Get evidence photo blob
+    const blob = await reportBlob();
+    formData.append("image", blob, `${fileName().replace('.png', '')}.png`);
+
+    const res = await fetch(`${API_BASE}/api/complaints`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: formData
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(safeApiErrorMessage(data.detail, `Server error (${res.status})`));
+    }
+
+    // Success! Close complaint dialog and open Confirmation
+    $("dlgComplaint").close();
+    $("confNumber").textContent = data.complaint_number;
+    $("confStatus").textContent = data.status;
+    $("confStatus").className = `badge badge-${data.status}`;
+    $("confAddress").textContent = data.address || "Road Location";
+    $("confDate").textContent = `Filed on ${new Date(data.created_at).toLocaleString()}`;
+    $("btnCopyConfNumber").onclick = () => {
+      navigator.clipboard.writeText(data.complaint_number);
+      $("btnCopyConfNumber").textContent = "Copied!";
+      setTimeout(() => $("btnCopyConfNumber").innerHTML = `<svg class="i"><use href="#i-copy"/></svg>Copy`, 2000);
+    };
+
+    $("dlgConfirm").showModal();
+    setStatus(`Complaint ${data.complaint_number} submitted successfully!`);
+  } catch (err) {
+    errBox.textContent = "Failed to submit: " + err.message;
+    errBox.classList.add("show");
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = `<svg class="i"><use href="#i-alert"/></svg>Confirm & Submit Complaint`;
+  }
+};
+
+// ── My Complaints Modal & Details ──
+async function loadMyComplaints() {
+  if (!getAuthToken()) {
+    openAuthModal("login", "Please sign in to view your complaints.");
+    return;
+  }
+
+  $("complaintDetailCard").classList.add("hidden");
+  $("myComplaintsList").classList.add("hidden");
+  $("myComplaintsEmpty").classList.add("hidden");
+  $("myComplaintsError").classList.add("hidden");
+  $("myComplaintsLoading").textContent = "Loading your complaints...";
+  $("myComplaintsLoading").classList.remove("hidden");
+  $("dlgMyComplaints").showModal();
+
+  try {
+    const res = await fetch(`${API_BASE}/api/complaints`, { headers: authHeaders() });
+    if (res.status === 401) {
+      logout(false);
+      $("dlgMyComplaints").close();
+      openAuthModal("login", "Session expired. Please sign in again.");
+      return;
+    }
+    if (!res.ok) throw new Error(`Request failed (${res.status})`);
+    const complaints = await res.json();
+    $("myComplaintsLoading").classList.add("hidden");
+
+    if (!Array.isArray(complaints) || complaints.length === 0) {
+      $("myComplaintsEmpty").classList.remove("hidden");
+      return;
+    }
+
+    const tbody = $("complaintsTableBody");
+    tbody.innerHTML = "";
+    complaints.forEach((c) => {
+      const tr = document.createElement("tr");
+      tr.className = "row-item";
+      const dateStr = new Date(c.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+      const sevClass = `badge-${c.severity || "low"}`;
+      const statusClass = `badge-${c.status || "SUBMITTED"}`;
+
+      tr.innerHTML = `
+        <td><strong style="color:var(--sign)">${c.complaint_number}</strong></td>
+        <td style="color:var(--muted)">${dateStr}</td>
+        <td>${c.address || "—"}</td>
+        <td><b>${c.detection_count}</b></td>
+        <td><span class="badge ${sevClass}">${(c.severity || "low").toUpperCase()}</span></td>
+        <td><span class="badge ${statusClass}">${c.status}</span></td>
+      `;
+      tr.onclick = () => showComplaintDetail(c);
+      tbody.appendChild(tr);
+    });
+
+    $("myComplaintsList").classList.remove("hidden");
+    if (complaints[0]) showComplaintDetail(complaints[0]);
+  } catch (err) {
+    $("myComplaintsLoading").classList.add("hidden");
+    $("myComplaintsError").classList.remove("hidden");
+  }
+}
+
+$("btnMyComplaintsRetry").onclick = loadMyComplaints;
+
+// ── GPS Coordinate Validation Helper (WGS84 finite ranges) ──
+function isValidCoordinates(lat, lon) {
+  return typeof lat === "number" && typeof lon === "number" &&
+         Number.isFinite(lat) && Number.isFinite(lon) &&
+         lat >= -90 && lat <= 90 &&
+         lon >= -180 && lon <= 180;
+}
+
+let citizenMap = null;
+let citizenMarker = null;
+
+function updateCitizenMiniMap(lat, lon, label) {
+  if (typeof L === "undefined") {
+    const el = $("citizenMiniMap");
+    if (el) el.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-size:.82rem">Map library unavailable.</div>`;
+    return;
+  }
+  const el = $("citizenMiniMap");
+  if (!citizenMap) {
+    citizenMap = L.map(el, {
+      center: [lat, lon],
+      zoom: 15,
+      zoomControl: true,
+      attributionControl: false
+    });
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(citizenMap);
+  } else {
+    citizenMap.setView([lat, lon], 15);
+  }
+
+  if (citizenMarker) citizenMap.removeLayer(citizenMarker);
+  citizenMarker = L.circleMarker([lat, lon], {
+    radius: 7,
+    color: "#111",
+    weight: 2,
+    fillColor: "#facc15",
+    fillOpacity: 0.95
+  }).addTo(citizenMap);
+
+  if (label) citizenMarker.bindPopup(`<b>${label}</b>`).openPopup();
+  setTimeout(() => citizenMap.invalidateSize(), 150);
+}
+
+let currentCitizenComplaint = null;
+
+async function downloadComplaintPdf(complaintId, defaultFilename, btnElement) {
+  if (!getAuthToken()) {
+    alert("Please sign in to download reports.");
+    return;
+  }
+  const originalHtml = btnElement ? btnElement.innerHTML : "";
+  if (btnElement) {
+    btnElement.disabled = true;
+    btnElement.textContent = "Generating PDF...";
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/api/complaints/${complaintId}/report.pdf`, {
+      headers: authHeaders()
+    });
+
+    if (res.status === 401 || res.status === 403) {
+      alert("Unauthorized: You do not have permission to download this evidence report.");
+      return;
+    }
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      throw new Error(safeApiErrorMessage(errJson.detail, `Report generation failed (HTTP ${res.status})`));
+    }
+
+    let filename = defaultFilename || `complaint_${complaintId}_report.pdf`;
+    const disposition = res.headers.get("content-disposition");
+    if (disposition && disposition.includes("filename=")) {
+      const match = disposition.match(/filename="?([^";]+)"?/);
+      if (match && match[1]) filename = match[1].trim();
+    }
+
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      window.URL.revokeObjectURL(url);
+      a.remove();
+    }, 1500);
+  } catch (err) {
+    alert("Could not download report: " + err.message);
+  } finally {
+    if (btnElement) {
+      btnElement.disabled = false;
+      btnElement.innerHTML = originalHtml;
+    }
+  }
+}
+
+let citizenPhotoBlobUrl = null;
+function revokeCitizenPhotoBlob() {
+  if (citizenPhotoBlobUrl) {
+    URL.revokeObjectURL(citizenPhotoBlobUrl);
+    citizenPhotoBlobUrl = null;
+  }
+}
+
+let citizenEvidenceBlobUrls = [];
+let citizenEvidenceRequestId = 0;
+let citizenNearbyRequestId = 0;
+
+function revokeCitizenEvidenceBlobs() {
+  citizenEvidenceBlobUrls.forEach(url => URL.revokeObjectURL(url));
+  citizenEvidenceBlobUrls = [];
+}
+
+function buildCitizenProgressSteps(status) {
+  const terminal = status === "RESOLVED" || status === "REJECTED";
+  return [
+    { key: "SUBMITTED", label: "Submitted", current: status === "SUBMITTED" },
+    { key: "ACKNOWLEDGED", label: "Acknowledged", current: status === "ACKNOWLEDGED" },
+    { key: "IN_PROGRESS", label: "In progress", current: status === "IN_PROGRESS" },
+    { key: terminal ? status : "OUTCOME", label: status === "RESOLVED" ? "Resolved" : status === "REJECTED" ? "Rejected" : "Resolution / rejection", current: terminal }
+  ];
+}
+
+function renderCitizenProgress(complaint) {
+  const timeline = $("citizenProgressTimeline");
+  timeline.replaceChildren();
+  buildCitizenProgressSteps(complaint.status).forEach(step => {
+    const item = document.createElement("li");
+    if (step.current) item.classList.add("current");
+    const label = document.createElement("span");
+    label.className = "step-name";
+    label.textContent = step.label;
+    const state = document.createElement("span");
+    state.className = "step-state";
+    state.textContent = step.current ? "Current status" : step.key === "SUBMITTED" ? "Filing recorded" : "Workflow step";
+    item.append(label, state);
+    timeline.appendChild(item);
+  });
+}
+
+function formatComplaintDate(value) {
+  const date = value ? new Date(value) : null;
+  return date && Number.isFinite(date.getTime()) ? date.toLocaleString() : "Not available";
+}
+
+async function loadNearbyComplaints(complaint) {
+  const requestId = ++citizenNearbyRequestId;
+  const noGps = !isValidCoordinates(complaint.latitude, complaint.longitude);
+  $("nearbyComplaintsNoGps").classList.toggle("hidden", !noGps);
+  $("nearbyComplaintsLoading").classList.add("hidden");
+  $("nearbyComplaintsError").classList.add("hidden");
+  $("nearbyComplaintsEmpty").classList.add("hidden");
+  $("nearbyComplaintsSummary").classList.add("hidden");
+  if (noGps) return;
+
+  const complaintId = complaint.id;
+  $("nearbyComplaintsLoading").classList.remove("hidden");
+  try {
+    const res = await fetch(`${API_BASE}/api/complaints/${complaintId}/nearby`, { headers: authHeaders() });
+    if (res.status === 401) {
+      logout(false);
+      openAuthModal("login", "Session expired. Please sign in again.");
+      return;
+    }
+    if (!res.ok) throw new Error("Nearby reports are unavailable");
+    const result = await res.json();
+    if (requestId !== citizenNearbyRequestId || currentCitizenComplaint?.id !== complaintId) return;
+    $("nearbyComplaintsLoading").classList.add("hidden");
+    const mix = result.severity_counts;
+    $("nearbyComplaintsSummary").textContent = `${result.count} nearby report${result.count === 1 ? "" : "s"} within ${result.radius_m} m · High ${mix.high}, Medium ${mix.medium}, Low ${mix.low}.`;
+    $("nearbyComplaintsSummary").classList.remove("hidden");
+    $("nearbyComplaintsEmpty").classList.toggle("hidden", result.count > 0);
+  } catch {
+    if (requestId !== citizenNearbyRequestId || currentCitizenComplaint?.id !== complaintId) return;
+    $("nearbyComplaintsLoading").classList.add("hidden");
+    $("nearbyComplaintsError").classList.remove("hidden");
+  }
+}
+
+async function loadComplaintEvidence(complaintId) {
+  const requestId = ++citizenEvidenceRequestId;
+  revokeCitizenEvidenceBlobs();
+  const list = $("additionalEvidenceList");
+  list.replaceChildren();
+  $("additionalEvidenceEmpty").classList.add("hidden");
+  $("btnAdditionalEvidenceRetry").classList.add("hidden");
+  $("additionalEvidenceLoading").classList.remove("hidden");
+  $("additionalEvidenceStatus").textContent = "";
+  try {
+    const res = await fetch(`${API_BASE}/api/complaints/${complaintId}/evidence`, { headers: authHeaders() });
+    if (!res.ok) throw new Error("Evidence could not be loaded");
+    const evidence = (await res.json()).filter(item => !item.is_initial);
+    if (requestId !== citizenEvidenceRequestId || currentCitizenComplaint?.id !== complaintId) return;
+    $("additionalEvidenceLoading").classList.add("hidden");
+    $("additionalEvidenceEmpty").classList.toggle("hidden", evidence.length > 0);
+    const urls = await Promise.all(evidence.map(async item => {
+      const response = await fetch(`${API_BASE}${item.image_url}`, { headers: authHeaders() });
+      if (!response.ok) return null;
+      return { item, url: URL.createObjectURL(await response.blob()) };
+    }));
+    if (requestId !== citizenEvidenceRequestId || currentCitizenComplaint?.id !== complaintId) {
+      urls.forEach(entry => { if (entry) URL.revokeObjectURL(entry.url); });
+      return;
+    }
+    urls.filter(Boolean).forEach(({ item, url }) => {
+      citizenEvidenceBlobUrls.push(url);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      anchor.title = `Evidence uploaded ${new Date(item.uploaded_at).toLocaleString()}`;
+      const image = document.createElement("img");
+      image.src = url;
+      image.alt = `Additional evidence uploaded ${new Date(item.uploaded_at).toLocaleDateString()}`;
+      image.style.cssText = "width:100%;height:72px;object-fit:cover;border-radius:4px;border:1px solid var(--edge)";
+      anchor.appendChild(image);
+      list.appendChild(anchor);
+    });
+  } catch {
+    if (requestId === citizenEvidenceRequestId && currentCitizenComplaint?.id === complaintId) {
+      $("additionalEvidenceLoading").classList.add("hidden");
+      $("additionalEvidenceStatus").textContent = "Evidence could not be loaded. Retry by reopening this complaint.";
+      $("btnAdditionalEvidenceRetry").classList.remove("hidden");
+    }
+  }
+}
+
+async function addComplaintEvidence() {
+  const complaint = currentCitizenComplaint;
+  if (!complaint || currentUser?.role !== "citizen" || String(complaint.user_id) !== String(currentUser.id)) return;
+  const fileInput = $("additionalEvidenceFile");
+  const file = fileInput.files?.[0];
+  const statusBox = $("additionalEvidenceStatus");
+  if (!file) {
+    statusBox.textContent = "Choose a photo before uploading.";
+    return;
+  }
+  const button = $("btnAddComplaintEvidence");
+  button.disabled = true;
+  statusBox.textContent = "Validating and uploading evidence…";
+  const form = new FormData();
+  form.append("image", file);
+  try {
+    const res = await fetch(`${API_BASE}/api/complaints/${complaint.id}/evidence`, {
+      method: "POST", headers: authHeaders(), body: form
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      logout(false);
+      openAuthModal("login", "Session expired. Please sign in again.");
+      return;
+    }
+    if (!res.ok) throw new Error(safeApiErrorMessage(data.detail, "Evidence upload failed. Please retry."));
+    complaint.updated_at = data.uploaded_at || complaint.updated_at;
+    if (currentCitizenComplaint?.id === complaint.id) {
+      $("detLatestUpdate").textContent = formatComplaintDate(complaint.updated_at);
+      fileInput.value = "";
+      await loadComplaintEvidence(complaint.id);
+      statusBox.textContent = "Evidence added to this complaint. Its status was not changed.";
+    }
+  } catch (err) {
+    if (currentCitizenComplaint?.id === complaint.id) statusBox.textContent = err.message || "Evidence upload failed. Please retry.";
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function showComplaintDetail(c) {
+  currentCitizenComplaint = c;
+  citizenEvidenceRequestId++;
+  citizenNearbyRequestId++;
+  const card = $("complaintDetailCard");
+  card.classList.remove("hidden");
+  $("detNumber").textContent = c.complaint_number;
+  const statusBadge = $("detStatusBadge");
+  statusBadge.className = `badge badge-${c.status}`;
+  statusBadge.textContent = c.status;
+  renderCitizenProgress(c);
+
+  const validGps = isValidCoordinates(c.latitude, c.longitude);
+
+  if (validGps) {
+    $("detAddress").textContent = c.address || "Address recorded";
+    $("detCoords").textContent = `${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)}`;
+    $("citizenMapContainer").classList.remove("hidden");
+    $("citizenNoGpsMsg").classList.add("hidden");
+    $("citizenMapCoords").textContent = `${c.latitude.toFixed(4)}, ${c.longitude.toFixed(4)}`;
+    updateCitizenMiniMap(c.latitude, c.longitude, c.complaint_number);
+  } else {
+    $("detAddress").textContent = c.address || "Location unavailable";
+    $("detCoords").textContent = "Location unavailable";
+    $("citizenMapContainer").classList.add("hidden");
+    $("citizenNoGpsMsg").classList.remove("hidden");
+  }
+
+  // Resolve authority routing
+  resolveAuthorityRouting(c.address, "", c.authority).then(routing => {
+    const portalBox = $("detPortalBox");
+    if (routing.verified) {
+      $("detAuthority").innerHTML = `<span style="color:var(--text);font-weight:600">${routing.name}</span> <span style="color:var(--muted);font-size:.8rem">(${routing.tags.join(" ")})</span>`;
+      let html = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <a href="${routing.portal_url}" target="_blank" rel="noopener noreferrer" style="color:var(--sign);font-weight:700;display:inline-flex;align-items:center;gap:4px">
+          Official Portal: ${routing.portal_name} ↗
+        </a>`;
+      if (routing.helpline) {
+        html += `<span style="color:var(--muted);font-size:.8rem">· Helpline: <b>${routing.helpline}</b></span>`;
+      }
+      html += `</div><div style="font-size:.72rem;color:var(--muted);margin-top:2px">${routing.disclaimer}</div>`;
+      portalBox.innerHTML = html;
+    } else {
+      $("detAuthority").innerHTML = `<span style="color:#f87171;font-weight:600">Authority needs manual verification</span>`;
+      portalBox.innerHTML = `<div style="color:var(--muted);font-size:.78rem">Jurisdiction could not be determined reliably from recorded address. Manual verification with local civic body is required.</div>`;
+    }
+  });
+
+  $("detDate").textContent = formatComplaintDate(c.created_at);
+  $("detLatestUpdate").textContent = formatComplaintDate(c.updated_at || c.created_at);
+  $("detDesc").textContent = c.description || "No citizen remarks provided.";
+
+  loadNearbyComplaints(c);
+  const evidencePanel = $("citizenAdditionalEvidence");
+  const canAddEvidence = currentUser?.role === "citizen" && String(c.user_id) === String(currentUser.id);
+  evidencePanel.classList.toggle("hidden", !canAddEvidence);
+  $("additionalEvidenceFile").value = "";
+  if (canAddEvidence) loadComplaintEvidence(c.id);
+  else {
+    revokeCitizenEvidenceBlobs();
+    $("additionalEvidenceList").replaceChildren();
+  }
+
+  if (c.admin_notes) {
+    $("detAdminNotes").textContent = c.admin_notes;
+    $("detAdminNotesBox").classList.remove("hidden");
+  } else {
+    $("detAdminNotesBox").classList.add("hidden");
+  }
+
+  const photo = $("detPhoto");
+  const link = $("detPhotoLink");
+  revokeCitizenPhotoBlob();
+  photo.src = "";
+  link.href = "#";
+
+  if (c.image_path) {
+    photo.style.display = "none";
+    link.style.display = "none";
+    const imgEndpoint = c.image_url ? `${API_BASE}${c.image_url}` : `${API_BASE}/${c.image_path.replace(/\\/g, '/')}`;
+    fetch(imgEndpoint, { headers: authHeaders() })
+      .then(res => {
+        if (!res.ok) throw new Error("Failed to load evidence image");
+        return res.blob();
+      })
+      .then(blob => {
+        citizenPhotoBlobUrl = URL.createObjectURL(blob);
+        photo.src = citizenPhotoBlobUrl;
+        photo.style.display = "block";
+        link.href = citizenPhotoBlobUrl;
+        link.style.display = "block";
+      })
+      .catch(err => {
+        photo.style.display = "none";
+        link.style.display = "none";
+      });
+  } else {
+    photo.style.display = "none";
+    link.style.display = "none";
+  }
+}
+
+$("dlgMyComplaints").addEventListener("close", () => {
+  revokeCitizenPhotoBlob();
+  revokeCitizenEvidenceBlobs();
+  citizenEvidenceRequestId++;
+  citizenNearbyRequestId++;
+  const photo = $("detPhoto");
+  if (photo) photo.src = "";
+  const link = $("detPhotoLink");
+  if (link) link.href = "#";
+});
+
+$("btnMyComplaints").onclick = loadMyComplaints;
+$("btnNearbyComplaintsRetry").onclick = () => {
+  if (currentCitizenComplaint) loadNearbyComplaints(currentCitizenComplaint);
+};
+$("btnAddComplaintEvidence").onclick = addComplaintEvidence;
+$("btnAdditionalEvidenceRetry").onclick = () => {
+  if (currentCitizenComplaint) loadComplaintEvidence(currentCitizenComplaint.id);
+};
+$("btnViewInMyComplaints").onclick = () => {
+  $("dlgConfirm").close();
+  loadMyComplaints();
+};
+
+// ════════════════════════════════════════════════════════════════════════
+// ── RoadGuard AI Municipal Admin Dashboard ──
+// ════════════════════════════════════════════════════════════════════════
+let adminComplaints = [];
+let currentAdminComplaint = null;
+let adminMap = null;
+let adminMarkerGroup = null;
+let adminFetchSequence = 0;
+
+function getAdminVisibleComplaints(list = adminComplaints) {
+  const query = $("admSearch").value.trim().toLowerCase();
+  return list.filter(c => {
+    if (!query) return true;
+    return [c.complaint_number, c.address, c.citizen_name, c.citizen_email, c.description]
+      .some(value => String(value || "").toLowerCase().includes(query));
+  });
+}
+
+function adminCsvCell(value) {
+  let text = value == null ? "" : String(value);
+  if (/^[\u0000-\u0020]*[=+@\-]/.test(text)) text = "'" + text;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function buildAdminCsv(list) {
+  const columns = [
+    ["Complaint number", c => c.complaint_number], ["Filed at", c => c.created_at],
+    ["Updated at", c => c.updated_at], ["Citizen", c => c.citizen_name],
+    ["Citizen email", c => c.citizen_email], ["Address", c => c.address],
+    ["Latitude", c => c.latitude], ["Longitude", c => c.longitude],
+    ["Authority", c => c.authority], ["Severity", c => c.severity],
+    ["Status", c => c.status], ["Hazard count", c => c.detection_count],
+    ["Description", c => c.description], ["Municipal notes", c => c.admin_notes]
+  ];
+  return [columns.map(([label]) => adminCsvCell(label)).join(","),
+    ...list.map(c => columns.map(([, value]) => adminCsvCell(value(c))).join(","))].join("\r\n");
+}
+
+const STATUS_COLORS = {
+  SUBMITTED: "#38bdf8",
+  ACKNOWLEDGED: "#facc15",
+  IN_PROGRESS: "#fb923c",
+  RESOLVED: "#4ade80",
+  REJECTED: "#f87171"
+};
+
+let adminHeatmapMap = null;
+let adminHeatmapLayer = null;
+let adminHeatmapComplaints = [];
+let adminHeatmapFetchSequence = 0;
+
+function prepareComplaintHeatmap(complaints, filters = {}) {
+  const start = filters.from ? new Date(`${filters.from}T00:00:00`).getTime() : null;
+  const end = filters.to ? new Date(`${filters.to}T23:59:59.999`).getTime() : null;
+  if ((start !== null && !Number.isFinite(start)) || (end !== null && !Number.isFinite(end)) ||
+      (start !== null && end !== null && start > end)) {
+    return { hotspots: [], mappedCount: 0, excludedCoordinates: 0, invalidRange: true };
+  }
+
+  const cells = new Map();
+  let excludedCoordinates = 0;
+  let mappedCount = 0;
+  complaints.forEach(c => {
+    if (!isValidCoordinates(c.latitude, c.longitude)) {
+      excludedCoordinates++;
+      return;
+    }
+    const created = Date.parse(c.created_at || "");
+    if (!Number.isFinite(created)) return;
+    if ((start !== null && created < start) || (end !== null && created > end)) return;
+    if (filters.severity && c.severity !== filters.severity) return;
+
+    mappedCount++;
+    const latCell = Math.floor(c.latitude * 1000);
+    const lonCell = Math.floor(c.longitude * 1000);
+    const key = `${latCell}:${lonCell}`;
+    let cell = cells.get(key);
+    if (!cell) {
+      cell = { latSum: 0, lonSum: 0, count: 0, severity: { high: 0, medium: 0, low: 0 } };
+      cells.set(key, cell);
+    }
+    cell.latSum += c.latitude;
+    cell.lonSum += c.longitude;
+    cell.count++;
+    if (Object.prototype.hasOwnProperty.call(cell.severity, c.severity)) cell.severity[c.severity]++;
+  });
+
+  const hotspots = [...cells.values()].map(cell => ({
+    latitude: cell.latSum / cell.count,
+    longitude: cell.lonSum / cell.count,
+    count: cell.count,
+    severity: cell.severity
+  })).sort((a, b) => b.count - a.count);
+  return { hotspots, mappedCount, excludedCoordinates, invalidRange: false };
+}
+
+function getAdminHeatmapFilters() {
+  return {
+    from: $("admHeatmapFrom").value,
+    to: $("admHeatmapTo").value,
+    severity: $("admHeatmapSeverity").value
+  };
+}
+
+function initAdminHeatmap() {
+  const el = $("admHeatmapMap");
+  if (typeof L === "undefined") {
+    el.textContent = "Leaflet library unavailable.";
+    el.style.display = "grid";
+    el.style.placeItems = "center";
+    el.style.color = "var(--muted)";
+    return false;
+  }
+  if (!adminHeatmapMap) {
+    adminHeatmapMap = L.map(el, { center: [20.5937, 78.9629], zoom: 5, zoomControl: true });
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>'
+    }).addTo(adminHeatmapMap);
+    adminHeatmapLayer = L.layerGroup().addTo(adminHeatmapMap);
+  }
+  return true;
+}
+
+function renderAdminHeatmap() {
+  if (!initAdminHeatmap()) return;
+  adminHeatmapLayer.clearLayers();
+  const result = prepareComplaintHeatmap(adminHeatmapComplaints, getAdminHeatmapFilters());
+  const summary = $("admHeatmapSummary");
+  if (result.invalidRange) {
+    summary.textContent = "Choose a valid date range: the start date must not be after the end date.";
+    return;
+  }
+  if (!result.hotspots.length) {
+    summary.textContent = `${result.mappedCount} GPS complaints match the filters; no hotspots to display. ${result.excludedCoordinates} records without valid GPS excluded.`;
+  } else {
+    summary.textContent = `${result.mappedCount} GPS complaints across ${result.hotspots.length} hotspots · ${result.excludedCoordinates} records without valid GPS excluded.`;
+  }
+
+  const bounds = [];
+  result.hotspots.forEach(hotspot => {
+    const intensity = Math.min(hotspot.count / 5, 1);
+    const color = hotspot.count >= 4 ? "#f87171" : hotspot.count >= 2 ? "#fb923c" : "#facc15";
+    const circle = L.circle([hotspot.latitude, hotspot.longitude], {
+      radius: Math.min(280, 55 + Math.sqrt(hotspot.count) * 45),
+      color,
+      weight: 1,
+      fillColor: color,
+      fillOpacity: 0.28 + intensity * 0.34
+    });
+    const dist = hotspot.severity;
+    circle.bindPopup(`<div style="font:13px/1.5 sans-serif;color:#111"><b>${hotspot.count} complaint${hotspot.count === 1 ? "" : "s"}</b><br>High: ${dist.high} · Medium: ${dist.medium} · Low: ${dist.low}</div>`);
+    adminHeatmapLayer.addLayer(circle);
+    bounds.push([hotspot.latitude, hotspot.longitude]);
+  });
+  if (bounds.length > 1) adminHeatmapMap.fitBounds(L.latLngBounds(bounds), { padding: [24, 24], maxZoom: 15 });
+  else if (bounds.length === 1) adminHeatmapMap.setView(bounds[0], 14);
+  else adminHeatmapMap.setView([20.5937, 78.9629], 5);
+  setTimeout(() => adminHeatmapMap?.invalidateSize(), 100);
+}
+
+async function fetchAdminHeatmapComplaints() {
+  if (!currentUser || currentUser.role !== "admin") return;
+  const fetchSequence = ++adminHeatmapFetchSequence;
+  $("admHeatmapError").classList.add("hidden");
+  $("admHeatmapSummary").textContent = "Loading hotspot records...";
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/complaints?limit=100`, { headers: authHeaders() });
+    if (res.status === 401 || res.status === 403) {
+      $("dlgAdmin").close();
+      alert("Session expired or unauthorized. Please re-authenticate as an administrator.");
+      logout(false);
+      return;
+    }
+    if (!res.ok) throw new Error(`Failed to load hotspot records (${res.status})`);
+    const records = await res.json();
+    if (fetchSequence !== adminHeatmapFetchSequence) return;
+    adminHeatmapComplaints = records;
+    renderAdminHeatmap();
+  } catch {
+    if (fetchSequence !== adminHeatmapFetchSequence) return;
+    $("admHeatmapSummary").textContent = "Hotspot data is unavailable.";
+    $("admHeatmapError").classList.remove("hidden");
+  }
+}
+
+function initAdminMap() {
+  if (typeof L === "undefined") {
+    const el = $("admMap");
+    if (el) el.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-size:.85rem">Leaflet library unavailable.</div>`;
+    return;
+  }
+  if (!adminMap) {
+    adminMap = L.map("admMap", {
+      center: [20.5937, 78.9629],
+      zoom: 5,
+      zoomControl: true
+    });
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>'
+    }).addTo(adminMap);
+    adminMarkerGroup = L.layerGroup().addTo(adminMap);
+  }
+}
+
+function updateAdminMap(list) {
+  initAdminMap();
+  if (!adminMap || !adminMarkerGroup) return;
+
+  adminMarkerGroup.clearLayers();
+
+  let mappedCount = 0;
+  let noGpsCount = 0;
+  const latLngs = [];
+
+  list.forEach(c => {
+    const validGps = isValidCoordinates(c.latitude, c.longitude);
+
+    if (!validGps) {
+      noGpsCount++;
+      return;
+    }
+
+    mappedCount++;
+    const lat = c.latitude;
+    const lon = c.longitude;
+    latLngs.push([lat, lon]);
+
+    const color = STATUS_COLORS[c.status] || "#facc15";
+    const marker = L.circleMarker([lat, lon], {
+      radius: 8,
+      color: "#111",
+      weight: 2,
+      fillColor: color,
+      fillOpacity: 0.92
+    });
+
+    const popupHtml = `
+      <div style="font-family:sans-serif;font-size:12px;color:#111;min-width:160px;line-height:1.4">
+        <div style="font-weight:800;font-size:13px;margin-bottom:3px;color:#111">${c.complaint_number}</div>
+        <div><b>Status:</b> <span style="font-weight:700;color:${color}">${c.status}</span></div>
+        <div><b>Severity:</b> ${(c.severity || "low").toUpperCase()}</div>
+        <div><b>Hazards:</b> ${c.detection_count} detected</div>
+        ${c.address ? `<div style="color:#555;font-size:11px;margin-top:3px">${c.address.slice(0, 45)}</div>` : ''}
+        <button type="button" onclick="window.selectAdminComplaintFromMap(${c.id})" style="margin-top:6px;width:100%;padding:4px 8px;font-size:11px;font-weight:700;background:#1b1e23;color:#facc15;border:1px solid #2c3139;border-radius:4px;cursor:pointer">Inspect Complaint</button>
+      </div>
+    `;
+
+    marker.bindPopup(popupHtml);
+    marker.on("click", () => {
+      selectAdminComplaint(c);
+    });
+    adminMarkerGroup.addLayer(marker);
+  });
+
+  $("admMapMappedCount").textContent = mappedCount;
+  $("admMapNoGpsCount").textContent = noGpsCount;
+
+  if (latLngs.length > 1) {
+    adminMap.fitBounds(L.latLngBounds(latLngs), { padding: [25, 25], maxZoom: 15 });
+  } else if (latLngs.length === 1) {
+    adminMap.setView(latLngs[0], 14);
+  } else {
+    adminMap.setView([20.5937, 78.9629], 5);
+  }
+
+  setTimeout(() => adminMap?.invalidateSize(), 100);
+}
+
+window.selectAdminComplaintFromMap = function(id) {
+  const match = adminComplaints.find(c => c.id === id);
+  if (match) {
+    selectAdminComplaint(match);
+    $("admInspector").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+};
+
+async function loadAdminDashboard() {
+  if (!currentUser || currentUser.role !== "admin") {
+    alert("Admin access required. Please sign in with an authorized municipal admin account.");
+    return;
+  }
+
+  $("dlgAdmin").showModal();
+  $("admInspector").classList.add("hidden");
+  $("admTableEmpty").classList.add("hidden");
+  $("admTableLoading").classList.remove("hidden");
+
+  await Promise.all([fetchAdminComplaints(), fetchAdminHeatmapComplaints()]);
+  setTimeout(() => adminMap?.invalidateSize(), 150);
+}
+
+async function fetchAdminComplaints() {
+  const fetchSequence = ++adminFetchSequence;
+  const refreshButton = $("btnAdmRefresh");
+  refreshButton.disabled = true;
+  const statusFilter = $("admFilterStatus").value;
+  const severityFilter = $("admFilterSeverity").value;
+
+  const params = new URLSearchParams();
+  if (statusFilter) params.append("status", statusFilter);
+  if (severityFilter) params.append("severity", severityFilter);
+
+  try {
+    $("admTableError").classList.add("hidden");
+    $("admTableLoading").textContent = "Loading municipal records...";
+    $("admTableLoading").classList.remove("hidden");
+    const res = await fetch(`${API_BASE}/api/admin/complaints?${params.toString()}`, {
+      headers: authHeaders()
+    });
+
+    if (res.status === 401 || res.status === 403) {
+      $("dlgAdmin").close();
+      alert("Session expired or unauthorized. Please re-authenticate as an administrator.");
+      logout(false);
+      return;
+    }
+
+    if (!res.ok) {
+      throw new Error(`Failed to load complaints (${res.status})`);
+    }
+
+    const results = await res.json();
+    if (fetchSequence !== adminFetchSequence) return;
+    adminComplaints = results;
+    updateAdminKPIs(adminComplaints);
+    renderAdminTable();
+  } catch (err) {
+    if (fetchSequence !== adminFetchSequence) return;
+    $("admTableLoading").classList.add("hidden");
+    $("admTableError").classList.remove("hidden");
+  } finally {
+    if (fetchSequence === adminFetchSequence) refreshButton.disabled = false;
+  }
+}
+
+function updateAdminKPIs(list) {
+  const total = list.length;
+  let sub = 0, ack = 0, prog = 0, res = 0, rej = 0;
+  list.forEach(c => {
+    if (c.status === "SUBMITTED") sub++;
+    else if (c.status === "ACKNOWLEDGED") ack++;
+    else if (c.status === "IN_PROGRESS") prog++;
+    else if (c.status === "RESOLVED") res++;
+    else if (c.status === "REJECTED") rej++;
+  });
+
+  $("kpiTotal").textContent = total;
+  $("kpiSubmitted").textContent = sub;
+  $("kpiAcknowledged").textContent = ack;
+  $("kpiInProgress").textContent = prog;
+  $("kpiResolved").textContent = res;
+  $("kpiRejected").textContent = rej;
+
+  const severityCounts = { high: 0, medium: 0, low: 0 };
+  list.forEach(c => { if (Object.prototype.hasOwnProperty.call(severityCounts, c.severity)) severityCounts[c.severity]++; });
+  const severityColors = { high: "#f87171", medium: "#facc15", low: "#4ade80" };
+  $("admSeveritySummary").innerHTML = Object.entries(severityCounts).map(([severity, count]) => {
+    const width = total ? Math.round(count / total * 100) : 0;
+    return `<span style="min-width:72px;color:${severityColors[severity]}">${severity[0].toUpperCase()}${severity.slice(1)} <b>${count}</b><span aria-hidden="true" style="display:block;width:64px;height:4px;background:var(--edge);border-radius:4px"><span style="display:block;width:${width}%;height:100%;background:${severityColors[severity]};border-radius:4px"></span></span></span>`;
+  }).join("");
+
+  const priorities = list.filter(c => c.status === "SUBMITTED" && c.severity === "high");
+  $("admPrioritySummary").textContent = `${priorities.length} awaiting review · among ${total} loaded complaints`;
+  const priorityList = $("admPriorityList");
+  priorityList.replaceChildren();
+  priorities.forEach(c => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.style.cssText = "min-width:210px;text-align:left;display:block;padding:8px;border:1px solid var(--edge);border-radius:5px;background:var(--panel);color:var(--text)";
+    button.textContent = `${c.complaint_number} · ${c.address || "Location unavailable"} · ${c.detection_count || 0} hazards`;
+    button.setAttribute("aria-label", `Inspect priority complaint ${c.complaint_number}`);
+    button.onclick = () => selectAdminComplaint(c);
+    priorityList.appendChild(button);
+  });
+  $("admPriorityEmpty").classList.toggle("hidden", priorities.length > 0);
+}
+
+function renderAdminTable() {
+  $("admTableLoading").classList.add("hidden");
+  const filtered = getAdminVisibleComplaints();
+
+  const tbody = $("admTableBody");
+  tbody.innerHTML = "";
+
+  // Synchronize interactive map with filtered complaints
+  updateAdminMap(filtered);
+
+  if (filtered.length === 0) {
+    $("admTableEmpty").classList.remove("hidden");
+    $("admInspector").classList.add("hidden");
+    return;
+  }
+  $("admTableEmpty").classList.add("hidden");
+
+  filtered.forEach(c => {
+    const tr = document.createElement("tr");
+    tr.className = "row-item";
+    const citLabel = c.citizen_name ? `${c.citizen_name}` : (c.citizen_email || `User #${c.user_id}`);
+    const sevClass = `badge-${c.severity || "low"}`;
+    const statusClass = `badge-${c.status || "SUBMITTED"}`;
+
+    tr.innerHTML = `
+      <td><strong style="color:var(--sign)">${c.complaint_number}</strong></td>
+      <td style="color:var(--text);font-size:.82rem">${citLabel}</td>
+      <td style="font-size:.82rem">${c.address ? c.address.slice(0, 28) + (c.address.length > 28 ? "…" : "") : "—"}</td>
+      <td><b>${c.detection_count}</b></td>
+      <td><span class="badge ${sevClass}">${(c.severity || "low").toUpperCase()}</span></td>
+      <td><span class="badge ${statusClass}">${c.status}</span></td>
+    `;
+    tr.onclick = () => selectAdminComplaint(c);
+    tbody.appendChild(tr);
+  });
+
+  if (currentAdminComplaint) {
+    const match = filtered.find(c => c.id === currentAdminComplaint.id);
+    if (match) selectAdminComplaint(match);
+    else if (filtered.length > 0) selectAdminComplaint(filtered[0]);
+  } else if (filtered.length > 0) {
+    selectAdminComplaint(filtered[0]);
+  }
+}
+
+$("btnAdmExportCsv").onclick = () => {
+  const csv = "\uFEFF" + buildAdminCsv(getAdminVisibleComplaints());
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `roadguard-complaints-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+};
+
+let adminPhotoBlobUrl = null;
+function revokeAdminPhotoBlob() {
+  if (adminPhotoBlobUrl) {
+    URL.revokeObjectURL(adminPhotoBlobUrl);
+    adminPhotoBlobUrl = null;
+  }
+}
+
+function selectAdminComplaint(c) {
+  currentAdminComplaint = c;
+  $("admInspector").classList.remove("hidden");
+  $("admDetNumber").textContent = c.complaint_number;
+  $("admDetDate").textContent = `Filed: ${new Date(c.created_at).toLocaleString()}`;
+  
+  const statusBadge = $("admDetStatusBadge");
+  statusBadge.className = `badge badge-${c.status}`;
+  statusBadge.textContent = c.status;
+
+  $("admDetCitizen").textContent = c.citizen_name ? `${c.citizen_name} (${c.citizen_email || ""})` : (c.citizen_email || `User ID #${c.user_id}`);
+  
+  const validGps = isValidCoordinates(c.latitude, c.longitude);
+
+  $("admDetLocation").textContent = c.address || (validGps ? "Address recorded" : "Location unavailable");
+  $("admDetGps").textContent = validGps ? `${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)}` : "Location unavailable";
+
+  // Resolve authority routing with verified portals
+  resolveAuthorityRouting(c.address, "", c.authority).then(routing => {
+    const portalBox = $("admDetPortalBox");
+    if (routing.verified) {
+      $("admDetAuthority").innerHTML = `<span style="color:var(--text);font-weight:600">${routing.name}</span> <span style="color:var(--muted);font-size:.78rem">(${routing.tags.join(" ")})</span>`;
+      let html = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <a href="${routing.portal_url}" target="_blank" rel="noopener noreferrer" style="color:var(--sign);font-weight:700;display:inline-flex;align-items:center;gap:4px">
+          Official Portal: ${routing.portal_name} ↗
+        </a>`;
+      if (routing.helpline) {
+        html += `<span style="color:var(--muted);font-size:.78rem">· Helpline: <b>${routing.helpline}</b></span>`;
+      }
+      html += `</div><div style="font-size:.72rem;color:var(--muted);margin-top:3px">${routing.disclaimer}</div>`;
+      portalBox.innerHTML = html;
+    } else {
+      $("admDetAuthority").innerHTML = `<span style="color:#f87171;font-weight:600">Authority needs manual verification</span>`;
+      portalBox.innerHTML = `<div style="color:var(--muted);font-size:.78rem">Jurisdiction could not be determined reliably from location. Manual civic verification required.</div>`;
+    }
+  });
+
+  $("admDetDesc").textContent = c.description || "None provided.";
+
+  // Detection details / boxes
+  const boxContainer = $("admDetBoxes");
+  boxContainer.innerHTML = "";
+  let detData = c.detection_data;
+  if (typeof detData === "string") {
+    try { detData = JSON.parse(detData); } catch {}
+  }
+  if (detData && Array.isArray(detData.detections) && detData.detections.length > 0) {
+    detData.detections.forEach(d => {
+      const span = document.createElement("div");
+      span.textContent = `• ${d.class.toUpperCase()}: ${Math.round(d.confidence * 100)}% @ [${d.box.join(", ")}]`;
+      boxContainer.appendChild(span);
+    });
+  } else {
+    boxContainer.textContent = `Total count: ${c.detection_count} hazards detected.`;
+  }
+
+  // Evidence photo
+  const photo = $("admDetPhoto");
+  const photoLink = $("admDetPhotoLink");
+  revokeAdminPhotoBlob();
+  photo.src = "";
+  photoLink.href = "#";
+
+  if (c.image_path) {
+    photo.style.display = "none";
+    photoLink.style.display = "none";
+    const endpoint = c.image_url ? `${API_BASE}${c.image_url}` : `${API_BASE}/${c.image_path.replace(/\\/g, "/")}`;
+    fetch(endpoint, { headers: authHeaders() })
+      .then(res => {
+        if (!res.ok) throw new Error("Failed to load evidence image");
+        return res.blob();
+      })
+      .then(blob => {
+        adminPhotoBlobUrl = URL.createObjectURL(blob);
+        photo.src = adminPhotoBlobUrl;
+        photo.style.display = "block";
+        photoLink.href = adminPhotoBlobUrl;
+        photoLink.style.display = "block";
+      })
+      .catch(err => {
+        photo.style.display = "none";
+        photoLink.style.display = "none";
+      });
+  } else {
+    photo.style.display = "none";
+    photoLink.style.display = "none";
+  }
+
+  // Pre-fill action fields
+  $("admNewStatus").value = c.status === "SUBMITTED" ? "ACKNOWLEDGED" : c.status;
+  $("admNotes").value = c.admin_notes || "";
+  $("admStatusMsg").classList.remove("show");
+  $("admStatusErr").classList.remove("show");
+}
+
+async function updateAdminComplaintStatus(newStatus) {
+  if (!currentAdminComplaint) return;
+  const confirmed = confirm(`Confirm status update:\n\nChange complaint ${currentAdminComplaint.complaint_number} to ${newStatus}?`);
+  if (!confirmed) return;
+
+  const complaint = currentAdminComplaint;
+  const btns = [$('btnAdmSaveStatus'), ...document.querySelectorAll('[data-admin-status]')];
+  btns.forEach(btn => { btn.disabled = true; });
+  $("btnAdmSaveStatus").textContent = "Updating...";
+  $("admStatusMsg").classList.remove("show");
+  $("admStatusErr").classList.remove("show");
+
+  try {
+    const res = await fetch(`${API_BASE}/api/admin/complaints/${complaint.id}/status`, {
+      method: "PATCH",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ status: newStatus, admin_notes: $("admNotes").value.trim() })
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(safeApiErrorMessage(data.detail, `Update failed (${res.status}). Please retry.`));
+    }
+
+    $("admStatusMsg").textContent = `Complaint ${data.complaint_number} updated to ${data.status} successfully!`;
+    $("admStatusMsg").classList.add("show");
+    
+    // Refresh table and KPIs
+    await fetchAdminComplaints();
+    await fetchAdminHeatmapComplaints();
+    const refreshed = adminComplaints.find(item => item.id === data.id) || data;
+    selectAdminComplaint(refreshed);
+    setStatus(`Updated ${data.complaint_number} to ${data.status}`);
+  } catch (err) {
+    $("admStatusErr").textContent = err.message || "Could not update status. Please retry.";
+    $("admStatusErr").classList.add("show");
+  } finally {
+    btns.forEach(btn => { btn.disabled = false; });
+    $("btnAdmSaveStatus").textContent = "Save Status Update";
+  }
+}
+
+// Save and quick actions share the same confirmed, admin-only PATCH flow.
+$("btnAdmSaveStatus").onclick = () => updateAdminComplaintStatus($("admNewStatus").value);
+document.querySelectorAll("[data-admin-status]").forEach(btn => {
+  btn.onclick = () => updateAdminComplaintStatus(btn.dataset.adminStatus);
+});
+
+// Filter, Search and Toolbar event listeners
+$("admFilterStatus").onchange = fetchAdminComplaints;
+$("admFilterSeverity").onchange = fetchAdminComplaints;
+$("admSearch").oninput = renderAdminTable;
+$("btnAdmRetry").onclick = fetchAdminComplaints;
+$("admHeatmapFrom").onchange = renderAdminHeatmap;
+$("admHeatmapTo").onchange = renderAdminHeatmap;
+$("admHeatmapSeverity").onchange = renderAdminHeatmap;
+$("btnAdmHeatmapReset").onclick = () => {
+  $("admHeatmapFrom").value = "";
+  $("admHeatmapTo").value = "";
+  $("admHeatmapSeverity").value = "";
+  renderAdminHeatmap();
+};
+$("btnAdmHeatmapRetry").onclick = fetchAdminHeatmapComplaints;
+$("btnAdmRefresh").onclick = () => Promise.all([fetchAdminComplaints(), fetchAdminHeatmapComplaints()]);
+$("btnAdminDash").onclick = loadAdminDashboard;
+
+$("dlgAdmin").addEventListener("close", () => {
+  revokeAdminPhotoBlob();
+  const photo = $("admDetPhoto");
+  if (photo) photo.src = "";
+  const photoLink = $("admDetPhotoLink");
+  if (photoLink) photoLink.href = "#";
+});
+
+// PDF Report Download listeners
+$("btnCitizenDownloadPdf").onclick = () => {
+  if (currentCitizenComplaint) {
+    downloadComplaintPdf(
+      currentCitizenComplaint.id,
+      `${currentCitizenComplaint.complaint_number}_report.pdf`,
+      $("btnCitizenDownloadPdf")
+    );
+  }
+};
+
+$("btnAdminDownloadPdf").onclick = () => {
+  if (currentAdminComplaint) {
+    downloadComplaintPdf(
+      currentAdminComplaint.id,
+      `${currentAdminComplaint.complaint_number}_report.pdf`,
+      $("btnAdminDownloadPdf")
+    );
+  }
+};
+
+// Check auth on page load
+checkAuth();
+
+(async () => {
+  try {
+    session = await ort.InferenceSession.create("models/yolo11n.onnx", { executionProviders: ["wasm"] });
+    $("modelChoice").disabled = false;
+    setStatus("Model ready.");
+    pickSample(0);
+  } catch (e) {
+    modelLoadFailed = true;
+    setStatus("Could not load the model: " + e.message);
+    $("empty").textContent = "Could not load the model.";
+    setLiveState("Detection model unavailable.", "error");
+  }
+})();
+</script>
+</body>
+</html>

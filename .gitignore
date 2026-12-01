@@ -1,0 +1,43 @@
+.venv/
+.aws/
+.agents/
+.codex/
+.gemini/
+.gsd/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ultralytics/
+
+# Local environment files can contain credentials; commit only the template.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# dataset: downloaded and rebuilt by the code
+data/
+
+# training runs are large; results/ keeps the numbers
+runs/
+logs/
+*.pt
+
+# built by `python -m src.export_web`; published on the gh-pages branch
+web/models/
+
+# staging directory for external datasets
+staging/
+
+# local demo artifacts and logs
+.roadguard-demo/
+
+# backend runtime
+backend/*.db
+backend/*.db-wal
+backend/*.db-shm
+backend/uploads/*
+!backend/uploads/.gitkeep
+

@@ -1,0 +1,76 @@
+{
+  "note": "Authoritative civic bodies, official complaint portals and Twitter/X handles for Indian road infrastructure.",
+  "last_reviewed": "2026-11",
+  "disclaimer": "Assisted routing only: RoadGuard AI provides navigation to official government complaint channels. Complaints are not automatically logged in government databases without verified API integration.",
+  "unverified_message": "Authority needs manual verification",
+  "cities": [
+    {
+      "name": "Bengaluru",
+      "authority_name": "Bruhat Bengaluru Mahanagara Palike (BBMP)",
+      "match": ["bengaluru", "bangalore", "bengaluru urban", "greater bengaluru"],
+      "civic": ["@BBMPCOMM"],
+      "traffic": ["@blrcitytraffic"],
+      "portal_name": "BBMP Sahayaa Citizen Grievance Portal",
+      "portal_url": "https://bbmpsahayaa.karnataka.gov.in",
+      "helpline": "1533 / 080-22660000"
+    },
+    {
+      "name": "Mumbai",
+      "authority_name": "Brihanmumbai Municipal Corporation (BMC)",
+      "match": ["mumbai", "greater mumbai", "mumbai suburban"],
+      "civic": ["@mybmc"],
+      "traffic": ["@MTPHereToHelp"],
+      "portal_name": "MyBMC Citizen Grievance Redressal",
+      "portal_url": "https://portal.mcgm.gov.in",
+      "helpline": "1916"
+    },
+    {
+      "name": "Delhi",
+      "authority_name": "Municipal Corporation of Delhi (MCD)",
+      "match": ["delhi", "new delhi", "south delhi", "north delhi", "east delhi", "west delhi"],
+      "civic": ["@MCD_Delhi"],
+      "traffic": ["@dtptraffic"],
+      "portal_name": "MCD 311 Grievance Portal",
+      "portal_url": "https://mcdonline.nic.in",
+      "helpline": "155305 / 311"
+    },
+    {
+      "name": "Chennai",
+      "authority_name": "Greater Chennai Corporation (GCC)",
+      "match": ["chennai"],
+      "civic": ["@chennaicorp"],
+      "traffic": ["@ChennaiTraffic"],
+      "portal_name": "Greater Chennai Corporation Citizen Portal",
+      "portal_url": "https://chennaicorporation.gov.in",
+      "helpline": "1913"
+    },
+    {
+      "name": "Hyderabad",
+      "authority_name": "Greater Hyderabad Municipal Corporation (GHMC)",
+      "match": ["hyderabad", "secunderabad"],
+      "civic": ["@GHMCOnline"],
+      "traffic": ["@HYDTP"],
+      "portal_name": "GHMC Citizen Grievance Redressal",
+      "portal_url": "https://www.ghmc.gov.in",
+      "helpline": "040-21111111"
+    },
+    {
+      "name": "Pune",
+      "authority_name": "Pune Municipal Corporation (PMC)",
+      "match": ["pune", "pimpri-chinchwad"],
+      "civic": ["@PMCPune"],
+      "traffic": ["@PuneCityTraffic"],
+      "portal_name": "PMC Citizen Complaint Redressal",
+      "portal_url": "https://complaint.punecorporation.org",
+      "helpline": "1800-1030-222"
+    }
+  ],
+  "national_highways": ["@NHAI_Official", "@MORTHIndia"],
+  "national_highway_routing": {
+    "authority_name": "National Highways Authority of India (NHAI / MoRTH)",
+    "portal_name": "Central Road & Highway Grievance (CPGRAMS / NHAI)",
+    "portal_url": "https://pgportal.gov.in",
+    "helpline": "1033"
+  },
+  "hashtags": ["#RoadSafety", "#Potholes", "#FixMyRoad"]
+}

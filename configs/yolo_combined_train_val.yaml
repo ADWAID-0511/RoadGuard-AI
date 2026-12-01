@@ -1,0 +1,9 @@
+# Training-only configuration. Deliberately omits the test key.
+path: 'C:/Users/nirli/Desktop/Pothole detection/road-hazard/data/yolo_combined'
+train: images/train
+val: images/val
+names:
+  0: longitudinal_crack
+  1: transverse_crack
+  2: alligator_crack
+  3: pothole
