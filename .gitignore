@@ -1,9 +1,15 @@
 .venv/
 .aws/
 .agents/
+!.agents/
+!.agents/**
 .codex/
 .gemini/
+!.gemini/
+!.gemini/**
 .gsd/
+!.gsd/
+!.gsd/**
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -28,6 +34,7 @@ logs/
 # built by `python -m src.export_web`; published on the gh-pages branch
 web/models/*
 !web/models/yolo11n.onnx
+!web/models/yolo11n_citizen_candidate.onnx
 
 # staging directory for external datasets
 staging/

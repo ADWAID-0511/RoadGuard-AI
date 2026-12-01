@@ -157,6 +157,18 @@ localhost origins through a regular expression. Production frontend origins
 must be reviewed and configured explicitly; CORS settings have not been
 changed as part of this work.
 
+### Deploy on Render (Full App)
+
+This repository includes a [`render.yaml`](render.yaml) Blueprint for deploying
+the full RoadGuard AI application (web UI, ONNX models, FastAPI backend, and
+complaint tracking):
+
+1. Sign in to [Render](https://render.com/) with GitHub and choose **New + -> Blueprint** (or **Web Service**).
+2. Select the `ADWAID-0511/RoadGuard-AI` repository.
+3. Render automatically reads `render.yaml` (`ROADGUARD_ENV=production`, auto-generated `ROADGUARD_SECRET_KEY`, and `uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT`) and deploys the app.
+
+> **Note:** Render's free tier uses an ephemeral filesystem, so SQLite data and uploaded evidence photos reset on redeploy/sleep unless you attach a Persistent Disk.
+
 ### API reference
 
 Interactive OpenAPI docs: `http://127.0.0.1:8001/api/docs`.

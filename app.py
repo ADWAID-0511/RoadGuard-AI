@@ -11,17 +11,13 @@ from ultralytics import YOLO
 
 ROOT = Path(__file__).resolve().parent
 RUNS = ROOT / "runs"
-SAMPLE_IMAGES = ROOT / "web" / "samples"
-WEB_MODEL = ROOT / "web" / "models" / "yolo11n.onnx"
+TEST_IMAGES = ROOT / "data" / "yolo" / "images" / "test"
 
 st.set_page_config(page_title="Road Hazard Detection", page_icon="🛣️", layout="wide")
 
 
 def trained_models() -> dict[str, Path]:
-    models = {p.parent.parent.name: p for p in sorted(RUNS.glob("*/weights/best.pt"))}
-    if WEB_MODEL.is_file():
-        models.setdefault("yolo11n", WEB_MODEL)
-    return models
+    return {p.parent.parent.name: p for p in sorted(RUNS.glob("*/weights/best.pt"))}
 
 
 @st.cache_resource
@@ -34,14 +30,14 @@ st.caption("YOLO11 fine-tuned on the RDD2022 India subset. Finds potholes and th
 
 models = trained_models()
 if not models:
-    st.error("No trained model found. Add `web/models/yolo11n.onnx` or train a model with `python -m src.train`.")
+    st.error("No trained model yet. Run `python -m src.prepare` then `python -m src.train`.")
     st.stop()
 
 with st.sidebar:
     name = st.selectbox("Model", list(models), index=len(models) - 1)
     conf = st.slider("Confidence threshold", 0.05, 0.9, 0.25, 0.05,
                      help="Lower finds more damage but adds false boxes")
-    source = st.radio("Input", ["Sample road image", "Upload image", "Upload video"])
+    source = st.radio("Input", ["Random test image", "Upload image", "Upload video"])
 
 model = load(str(models[name]))
 
@@ -57,12 +53,12 @@ def show_counts(result) -> None:
         st.write(f"**{k.replace('_', ' ')}**: {v}")
 
 
-if source == "Sample road image":
-    images = sorted(SAMPLE_IMAGES.glob("*.jpg"))
+if source == "Random test image":
+    images = sorted(TEST_IMAGES.glob("*.jpg"))
     if st.button("🎲 Another image") or "img" not in st.session_state:
         st.session_state["img"] = str(random.choice(images))
     path = st.session_state["img"]
-    st.caption(f"Sample road image: {Path(path).name}")
+    st.caption(f"Held-out test image {Path(path).name}: the model never saw it during training.")
     r = model.predict(path, conf=conf, verbose=False)[0]
     left, right = st.columns([3, 1])
     left.image(r.plot()[:, :, ::-1], use_container_width=True)
